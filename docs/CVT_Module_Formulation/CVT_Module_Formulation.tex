@@ -10638,31 +10638,49 @@ Study record
 \section{Internal Verification}
 \label{sec:results_verification}
 
-The same belt--pulley contact forces enter the belt transport, shaft rotation,
-and axial sheave balances. Their numerical evaluation must preserve these
-coupled effects as contacts stick or slide and travel constraints engage or
-release. Verification therefore covers both the individual mechanical
-conditions and their combined response: the operating-domain audit and
-work--energy balance check local and global consistency, while refinement of
-the time solution and examination of the instantaneous contact closure assess
-the numerical reliability of that response.
+Before examining how the retained actuator and belt dynamics affect the CVT
+response, we first check CINDER's numerical implementation of the formulation
+in \Cref{chap:derivation}. The following tests examine whether the calculated
+motion remains consistent with that formulation as the primary engages,
+the sheaves shift and the belt contacts change between sticking and sliding.
+
+We begin with selected contact and shift conditions, checking the accuracy
+of the numerical solve and the contact requirements its solution must satisfy. Following the work done over a complete acceleration then
+provides a second check through the energy stored and dissipated. We next
+repeat the transient with finer numerical controls to examine how much the
+motion and the timing of contact changes depend on the integration settings.
+Finally, we examine the instantaneous force calculation more closely,
+including whether the same operating state and shaft loading can admit
+different sticking solutions. These are checks of the implemented model;
+they do not establish its agreement with experimental measurements.
 
 \subsection{Mechanical Consistency Across Operating Conditions}
 \label{sec:results_mechanical_invariants}
 
-The formulation is intended to follow motion both with and without primary 
-belt contact, with either pulley sticking or sliding, and with the sheaves 
-shifting freely or held at a travel boundary. The cases in 
-\Cref{tab:verification_operating_conditions} examine this range of contact 
-and shift conditions. Reversing rotation and sliding direction also tests 
-the force signs.
+The first study checks whether CINDER's numerical solutions satisfy the
+governing equations and mechanical conditions across the different contact
+and shift regimes. A calculation with both pulley contacts sticking does
+not exercise the same requirements as one with a sliding or disengaged
+contact. Similarly, free shifting and motion held at a travel stop require
+different support conditions. Verification must therefore examine these
+arrangements individually, as well as the changes between them, rather
+than relying on a single successful acceleration.
 
-Most cases apply constant torques to shafts with attached inertias, leaving
-the dynamics to determine the shaft speeds, belt speed and shift motion. The
-vehicle case instead uses the engine and vehicle boundaries of
-\Cref{app:results_boundary_models}. It starts with the vehicle and belt at
-rest and the engine running, then follows full-throttle acceleration on
-level ground for \SI{10}{s}.
+\Cref{tab:verification_operating_conditions} lists the cases used to examine
+this range. The contact cases cover sticking and sliding at either pulley,
+while the disengaged, free-shift and supported cases exercise the different
+mechanical arrangements. Reversing rotation and sliding direction tests the
+corresponding force signs. Cases approaching engagement and travel boundaries
+also allow the checks to be applied when the active contacts or supports
+change. The table records the operating conditions examined and whether each
+case is evaluated at one state or continued for a specified time.
+
+All cases use the reference CVT of \Cref{app:reference_configuration}.
+Most apply constant torques to shafts with attached inertias. The vehicle
+case instead uses the engine and vehicle boundaries of
+\Cref{app:results_boundary_models} to follow a \SI{10}{s}, full-throttle
+acceleration on level ground, starting with the vehicle and belt at rest
+and the engine running.
 
 \begin{table}[H]
   \centering\small
@@ -10704,35 +10722,88 @@ level ground for \SI{10}{s}.
       & \SI{10}{s} \\
     \bottomrule
   \end{tabular}
-  \caption{Cases examined with the reference CVT. Each alternative is a separate case, evaluated at one state or continued for the stated time. Contact labels describe the initial regime; the listed continuation time is not necessarily its dwell time. Sliding signs refer to belt
+  \caption{Cases used to check mechanical consistency across the reference
+  CVT's contact and shift conditions. Each alternative is a separate case, evaluated at one state or continued for the stated time. Contact labels describe the initial regime; the listed continuation time is not necessarily its dwell time. Sliding signs refer to belt
   velocity relative to the pulley surface along the positive belt direction.
   Exact inputs and numerical settings are given in
   \Cref{app:study_mechanical_invariants}.}
   \label{tab:verification_operating_conditions}
 \end{table}
 
-For each case, the checks ask whether the calculated loads account for the
-motion and can be sustained by the belt, contacts and supports. At engaged
-states, the calculated forces and accelerations are substituted back into
-the coupled equations. Contact consistency is tested separately. For a
-sticking contact, matching surface speeds must be preserved by the
-accelerations, and the required traction must lie within the static-friction
-limit. For a sliding contact, friction must oppose relative motion and remove
-energy from it. A supported sheave must remain axially stationary with a reaction in the direction its stop can exert. Finally, the belt must carry tension rather
-than compression, and the normal load must remain nonnegative everywhere
-along each engaged wrap. A positive total clamping force alone does not
-establish that last condition.
+For each case, we check the numerical solution and the mechanical
+conditions that apply to its current regime. The first check is on the
+numerical solve itself: how closely does the returned solution satisfy the
+equations it was asked to solve? At each
+examined engaged state, we evaluate the equation residuals, the differences
+between the two sides of the active mechanical equations at the computed
+solution. The assembled system is given in \Cref{sec:engaged_mechanical_core};
+\Cref{app:study_mechanical_invariants} defines the residual scaling used
+by the audit.
 
-These checks are applied along each continuation, including both ends of
-every continuous segment. When contact or support changes, the new forces
-can differ immediately, so the exact outgoing state is also checked using
-its new contact and support conditions. All listed continuations completed,
-and the applicable checks satisfied the numerical tolerances in
-\Cref{tab:invariants_review_guards}. \Cref{tab:verification_mechanical_results}
-reports the observed residuals and limiting values.
+The remaining checks examine whether the returned loads and motion also
+satisfy the contact and support requirements of that regime. Consider a
+sheave held at a travel stop.
+Its axial balance determines the reaction needed to keep it stationary, but
+the stop can only push against the sheave. A reaction in the opposite
+direction would satisfy the algebraic balance while requiring the stop to
+pull. The assumed support could not then be maintained. The audit therefore
+checks the reaction direction as well as zero axial speed and acceleration.
+
+For the belt contacts, the checks depend on whether the interface is
+sticking or sliding. Sticking requires the calculated accelerations to
+preserve matching belt and pulley-surface speeds, with the required traction
+inside the static-friction limit. The speed match is also checked along the
+integrated motion. Sliding instead requires friction to oppose relative
+motion and remove energy from it.
+
+The belt also imposes restrictions on the spatial distribution of loading.
+It must carry tension rather than compression, and the normal loading must
+remain nonnegative everywhere along each engaged wrap. A positive total
+clamping force alone cannot establish this: positive loading over most of a
+wrap could conceal a negative local contribution elsewhere. The audit
+therefore checks the recovered tension and local normal loading, not only
+the integrated pulley loads. Geometric and disengaged-state checks verify
+the fixed belt length and the belt--secondary speed match in the primary
+deadzone. The rest and initialization tests also check for spurious motion
+and rejection of incompatible initial conditions.
+
+These requirements are examined at sampled states along each continuation
+and at both ends of every continuous segment. When contact or support
+changes, the forces can change immediately, even when the velocities remain
+continuous. The exact outgoing state is therefore checked again under its
+new regime, rather than being assumed admissible because the incoming
+state passed.
+
+\Cref{tab:invariants_review_guards} lists the numerical screening limits
+used for these checks. Equality conditions are tested through their
+residuals; sign conditions allow only the small departures past zero listed
+in that table. These are audit acceptance limits, not bounds on the error
+in the calculated motion. The observed residuals and margins are reported
+below so that acceptance can be judged from their size, not only from a
+pass or fail.
+
+All listed continuations completed and passed their applicable checks.
+
+The force and torque residuals are below \SI{4e-11}{N} and
+\SI{4e-11}{N.m}, respectively. The largest row-scaled equation residual
+is \num{1.43e-14}, compared with the \num{1e-10} audit limit
+(\Cref{app:study_mechanical_invariants}). The returned solution therefore
+satisfies the assembled equations to high numerical precision. This checks
+the numerical solve, rather than independently verifying the equations
+being solved.
+
+The rest and initialization checks also behave as required. No spurious
+motion develops at rest. Initial positions outside the travel range and
+a deadzone state with incompatible belt and secondary speeds are rejected.
+At the engagement boundary, the model distinguishes a primary closing
+onto the belt from one moving away.
+
+\Cref{tab:verification_mechanical_results} collects the observed residuals
+and limiting values.
 
 \input{figures/results/verification/verification_values.tex}
 \input{figures/results/verification/sticking_drift_values.tex}
+
 \begin{table}[H]
   \centering\small
   \setlength{\tabcolsep}{5pt}
@@ -10781,61 +10852,58 @@ reports the observed residuals and limiting values.
   \label{tab:verification_mechanical_results}
 \end{table}
 
-The balance residuals are at floating-point scale. The small negative
-traction margin and stop reaction, and small positive sliding power, also
-lie within their respective tolerances
-of \num{1e-9}, \SI{1e-6}{N} and \SI{1e-3}{W}. To this accuracy, sticking
-stays within available traction, the stops do not have to pull on the sheaves,
-and sliding adds no energy. Positive tension and local normal loading also
-show that the belt remains taut and in contact throughout each wrap at the
-engaged states examined. \Cref{app:study_mechanical_invariants} describes
-the local-loading calculation in more detail, including how the loading
-changes when sliding reverses.
+The recovered belt tension and local normal loading remain positive at the
+examined engaged states. Their acceptance does not rely on the permitted
+small negative loading. Three signed checks do have minute departures past
+zero: the static-traction margin, stop reaction and sliding power in
+\Cref{tab:verification_mechanical_results}. The first two departures are
+more than six orders of magnitude below their respective audit allowances
+of \num{1e-9} and \SI{1e-6}{N}; the positive sliding power is more than
+four orders below its \SI{1e-3}{W} allowance. \Cref{app:study_mechanical_invariants} gives the local-loading calculation,
+including how the recovered loads change when sliding reverses.
 
-The speed check asks whether the belt and pulley surface speeds remain equal
-during sticking. Matching their accelerations preserves equal speeds in
-the exact dynamics. Numerical integration of the belt speed, pulley speeds
-and shift position can nevertheless introduce a small mismatch.
-The \SI{1}{mm/s} audit tolerance limits
-this numerical drift; it does not enter the friction law. The largest
-mismatch, \SI{\CinderStickSpeedMM}{mm/s}, occurs during sticking in the case
-that begins with $(-,+)$ sliding. The belt is then moving at
-\SI{\CinderDriftPeakBeltSpeed}{m/s}, so even the audit limit is only
-\num{\CinderDriftGuardPercent}\% of its speed. Repeating this case with
-both relative and absolute integration tolerances reduced tenfold lowers
-the maximum sampled mismatch to \SI{\CinderDriftRefinedMM}{mm/s}, with the
-same sequence of contact and support changes. The mismatch is small compared
-with the belt speed, and its reduction with tighter integration supports
-the interpretation as numerical drift.
+During sticking, the largest recorded belt--pulley speed difference is
+\SI{\CinderStickSpeedMM}{mm/s}, despite the small acceleration residual.
+Sticking is enforced through the accelerations, while belt speed, shaft
+speeds and shift position are advanced by numerical integration. Small
+integration errors can therefore let the speed match drift over time.
+To check this interpretation, the case in which the maximum occurs,
+initially in $(-,+)$ sliding, is repeated with both relative and absolute
+integration tolerances reduced tenfold. The maximum sampled mismatch then
+falls to \SI{\CinderDriftRefinedMM}{mm/s}, with the same ordered contact
+and support changes.
 
-At rest, no spurious motion developed. The initial-state checks rejected
-positions outside the travel range and a deadzone state whose belt and
-secondary speeds did not match. At the engagement boundary, the model also
-distinguished a primary closing onto the belt from one moving away.
+The \SI{1}{mm/s} threshold is the audit's cutoff for this drift, not an
+allowed physical slip in the friction law. At the nominal maximum
+mismatch, the belt is moving at \SI{\CinderDriftPeakBeltSpeed}{m/s}; even
+the audit cutoff is only \num{\CinderDriftGuardPercent}\% of that speed.
+The small observed mismatch and its reduction under tighter integration
+support its interpretation as numerical drift.
 
-Across these tests, the loads that account for the CVT's accelerations also
-satisfy the limits imposed by the belt, contacts and supports. The agreement
-extends across sticking and sliding, forward and reverse rotation, and free
-or supported sheave motion, including the checked states immediately after
-contact or support changes. Engagement, slip, shifting and travel-stop
-arrival can therefore be followed within one consistent mechanical
-description. Within the tested conditions and numerical accuracy, the
-internal loads explain both the motion and how it changes when different
-contacts or supports carry the load.
+Across the contact and shift conditions in
+\Cref{tab:verification_operating_conditions}, every applicable check passes
+at the examined states and transition endpoints. Within the reported
+numerical accuracy, sticking stays within available traction, sliding is
+dissipative, the engaged belt remains in tension and compressive contact,
+and supported sheaves remain stationary with admissible stop reactions.
+The geometric and disengaged constraints also hold. Together with the small
+equation residuals, these results support internal mechanical consistency
+across the tested regimes and directions of motion, including the checked
+changes in which contacts or supports carry the load.
 \FloatBarrier
 
 \subsection{Energy Consistency}
 \label{sec:results_energy_consistency}
 
-The preceding checks show that the calculated forces account for the motion.
-The corresponding energy balance asks where the energy supplied over that
-motion goes. The level-ground acceleration introduced in
-\Cref{sec:results_mechanical_invariants} provides a test of this balance:
-it combines increasing speeds and spring deformation with sliding during
-engagement and the arrest of shift motion at the upper travel stop. The same
-\SI{10}{s} case is used here, first with the nominal integration settings and
-then with tighter settings, as specified in
-\Cref{app:study_energy_consistency}.
+The preceding tests check the forces and accelerations at individual states.
+To examine how those forces act over a complete motion, we now follow the
+work supplied during the reference \SI{10}{s} acceleration. As the shafts,
+belt and vehicle speed up and the sheaves shift, that work changes the
+stored energy and supplies the losses retained by the model. The energy
+check asks whether these contributions account for the work over the whole
+transient, including engagement and arrival at the upper travel stop.
+The same physical case is calculated with nominal and tighter integration
+settings, as specified in \Cref{app:study_energy_consistency}.
 
 During this acceleration, the difference between engine work and work done
 against the vehicle load is not all a loss. It also accelerates the moving
@@ -10866,29 +10934,35 @@ Engagement and travel-stop arrival can also remove kinetic energy when a
 new constraint arrests motion. In the inelastic event model of
 \Cref{eq:finite_event_energy_loss}, positions remain continuous while the
 velocities change. The corresponding kinetic-energy drop must therefore be
-included separately from the work accumulated between events. The balance is
+included separately from the work accumulated between events. Denoting the
+accumulated sliding and capture losses by \(E_{\mathrm{slip}}\) and
+\(E_{\mathrm{capture}}\), the energy account is
 \begin{equation}
   W_{\mathrm B}(t)
   =\Delta E_{\mathrm{stored}}(t)
    +E_{\mathrm{slip}}(t)+E_{\mathrm{capture}}(t)+R_E(t),
   \label{eq:verification_energy_balance}
 \end{equation}
-where \(R_E\) is the work left unaccounted for by the calculated storage and
-losses. Work and sliding loss are integrated between events; capture losses
-are added at the events themselves. Retaining the states immediately before
-and after each event counts an instantaneous energy drop once, without
-integrating power across a velocity jump.
+where \(\Delta E_{\mathrm{stored}}\) is the change from the initial stored
+energy and \(R_E\) is the work left unaccounted for by the calculated
+storage and losses. Work and sliding loss are integrated between events;
+capture losses are added at the events themselves. Retaining the states
+immediately before and after each event counts an instantaneous energy drop
+once, without integrating power across a velocity jump.
 
-\Cref{fig:verification_energy_balance}(a) separates the two shaft-work
-contributions from the increase in kinetic energy. By \SI{10}{s}, the engine
-has supplied \SI{66.78}{kJ}, while \SI{14.61}{kJ} has been spent against the
-resisting vehicle load. Most of the remaining \SI{52.17}{kJ} appears as
-kinetic energy. The smaller contributions are given in
-\Cref{tab:verification_energy_ledger}: the springs store a further
-\SI{48.78}{J}, sliding dissipates \SI{1.588}{kJ}, and inelastic captures
-remove \SI{0.254}{J}. Thus the difference between supplied work and
-kinetic-energy increase has distinct physical causes, each evaluated from
-the calculated motion and loads.
+The energy-study review limits in \Cref{app:study_energy_consistency}
+are numerical screening criteria, not derived error bounds. The assessment
+therefore reports the remainder in joules and relative to the net shaft
+work, and tests its sensitivity to both power integration and the
+calculated motion.
+
+\Cref{tab:verification_energy_ledger} gives the energy account at
+\SI{10}{s}. The engine has supplied \SI{66.78}{kJ} and the resisting
+vehicle load has removed \SI{14.61}{kJ}, leaving \SI{52.17}{kJ} of net
+work. Most becomes kinetic energy. Sliding is the largest dissipative
+contribution within the CVT, while spring storage and inelastic captures
+account for the smaller physical contributions. The difference between net
+work and kinetic-energy increase is therefore not one undifferentiated loss.
 
 \begin{table}[H]
   \centering\small
@@ -10914,6 +10988,16 @@ the calculated motion and loads.
   \label{tab:verification_energy_ledger}
 \end{table}
 
+The time histories in \Cref{fig:verification_energy_balance}(a) follow
+shaft work and kinetic-energy increase through the acceleration. Agreement
+at this kilojoule scale alone would hide a small discrepancy, so
+\Cref{fig:verification_energy_balance}(b) resolves the remainder. It stays below
+\SI{0.040}{J} in magnitude at the sampled states in both integrations.
+Its nominal final value is \(+0.0254~\mathrm{J}\), or
+\(4.88\times10^{-7}\) of the net work, well below the study's
+\(10^{-4}\) final balance-fraction limit
+(\Cref{app:study_energy_consistency}).
+
 \begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{figures/results/verification/energy_balance.pdf}
@@ -10932,90 +11016,93 @@ the calculated motion and loads.
   \label{fig:verification_energy_balance}
 \end{figure}
 
-Agreement at the kilojoule scale cannot by itself establish the accuracy of
-this balance. Panel (b) shows the signed remainder: it stays below
-\SI{0.040}{J} in magnitude at the sampled states in both integrations. The
-nominal final value is \(+0.0254~\mathrm{J}\), or
-\(4.88\times10^{-7}\) of the net work.
+The apparently abrupt change near \SI{6.78}{s} raises a more specific
+question: does the upper-stop capture leave an unaccounted energy jump?
+Arresting the shift motion reduces stored kinetic energy. The capture loss
+must increase by the same amount, leaving \(R_E\) unchanged at the instant
+of arrest; omitting that loss would instead produce a jump in the remainder.
+\Cref{fig:verification_energy_balance}(c) enlarges this part of panel (b). In both integrations, the recorded
+values immediately before and after arrest coincide. The fast change takes
+place over the adjoining continuous motion, not across the instantaneous
+capture. Since capture loss is calculated from the kinetic-energy drop,
+this equality checks the event accounting rather than independently
+verifying the loss law. The separate momentum and active-constraint checks
+are reported in \Cref{app:study_energy_consistency}.
 
-The apparently abrupt change near \SI{6.78}{s} needs closer examination
-because it occurs near the upper-stop arrival. Arresting the shift motion
-reduces stored kinetic energy. The capture loss must increase by the same
-amount, leaving \(R_E\) unchanged at the instant of arrest; omitting that loss
-would instead produce a jump in the remainder. Panel (c) enlarges this part
-of panel (b), with the nominal and tighter calculations identified separately.
-In each, the recorded values immediately before and after arrest coincide. The fast
-change visible in panel (b) takes place over the adjoining continuous motion,
-not across the instantaneous capture. The stop's energy removal is therefore
-included without introducing a discontinuity in the balance.
+The remaining discrepancy can depend both on the calculated motion and on
+the power integration used to evaluate its energy account. Two refinements
+examine these sensitivities separately:
 
-Two refinements examine the small remainder. First, the calculated motion is
-held fixed, but power is evaluated more frequently to improve the work and
-sliding-loss integrals. Panel (d) shows the result as the maximum interval
-between these evaluations is halved successively from \SI{5}{ms} to
-\SI{0.625}{ms}. The summed continuous remainder falls from \SI{0.0907}{J}
+\begin{enumerate}[label=\arabic*.,leftmargin=1.7em,labelsep=0.5em,
+                  topsep=4pt,itemsep=6pt,parsep=0pt,beginpenalty=10000]
+\item The nominal trajectory is kept unchanged while power is evaluated more
+frequently to improve the work and sliding-loss integrals. In \Cref{fig:verification_energy_balance}(d),
+halving the maximum evaluation interval successively from \SI{5}{ms} to
+\SI{0.625}{ms} reduces the summed continuous remainder from \SI{0.0907}{J}
 to \SI{0.0254}{J}, with progressively smaller changes. The two finest
-intervals give a zero-spacing estimate of \(+0.0245~\mathrm{J}\)
-(\Cref{eq:energy_quadrature_extrapolate}). Finer integration of power therefore
+intervals give a zero-spacing estimate of \(+0.0245~\mathrm{J}\) through
+\Cref{eq:energy_quadrature_extrapolate}. Finer power integration therefore
 reduces the discrepancy but does not appear to remove it. This estimate
-concerns the work integrated along the calculated motion; it is not an error
-bound on that motion.
+concerns the energy account along one numerical trajectory; it is not an
+error bound on that trajectory.
 
-Second, the motion itself is recomputed with tighter time-integration
-settings. This changes the final remainder to \(-0.0228~\mathrm{J}\), while
-leaving the final motion nearly unchanged: the shaft speeds change by less
-than \SI{6.1e-5}{rad/s} and the belt speed by less than \SI{3.9e-6}{m/s}.
-The small remainder is therefore sensitive to how the motion is calculated,
-as well as to how power is integrated along it. Its final magnitude decreases
-with each tested refinement, although these comparisons do not identify a
-unique source of the remaining discrepancy. Signed work associated with
-numerical drift during sticking is reported separately in \Cref{app:study_energy_consistency}; it is not
-subtracted to improve this balance.
+\item The motion is recomputed with tighter integration controls, and its
+energy account is evaluated at the finest
+power-integration spacing. Its final remainder is \(-0.0228~\mathrm{J}\),
+while its final shaft speeds differ from the nominal calculation by less
+than \SI{6.1e-5}{rad/s} and its belt speed by less than \SI{3.9e-6}{m/s}.
+The small remainder is therefore sensitive to the calculated motion even
+though these final velocities change very little. Its final magnitude
+decreases with the tested refinements, but these comparisons do not
+identify a unique source of the remaining discrepancy. Signed work
+associated with numerical drift during sticking is reported separately in
+\Cref{app:study_energy_consistency}; it is not subtracted to improve the
+balance.
+\end{enumerate}
 
-The energy account therefore holds to a small absolute remainder through
-the acceleration, shifting and checked changes of constraint. Changes in the
-retained kinetic and spring energy, together with the calculated sliding and
-capture losses, account for the net shaft work over the complete transient,
-including the instantaneous changes of velocity. The final energy balance
-closes with remainder magnitudes of \(4.88\times10^{-7}\) and
-\(4.38\times10^{-7}\) of the net shaft work in the nominal and tighter
-integrations, respectively.
+Together, retained kinetic and spring energy, sliding loss and capture loss
+account for the net shaft work with final remainder magnitudes of
+\(4.88\times10^{-7}\) and \(4.38\times10^{-7}\) of that work for the nominal and tighter
+integrations. The checked captures leave no jump in the remainder when
+their losses are retained separately from the work accumulated during motion.
 \FloatBarrier
+\clearpage
 
-
+\begin{samepage}
 \subsection{Solver Convergence}
 \label{sec:results_solver_convergence}
 
-The reliability of a transient calculation also depends on how accurately it
-follows the motion in time. Satisfying the mechanical and energy balances
-does not, by itself, establish that accuracy. The numerical check is
-therefore whether the motion and its changes of contact and support approach
-the same response as the integration is refined.
+The solver-convergence study checks how sensitive the calculated transient
+is to the time-integration settings. We repeat the reference acceleration
+with different numerical controls and compare the shaft and belt speeds,
+shift motion, and order and timing of contact and support changes. The
+comparison asks whether these features approach the same response as the
+integration is refined.
 
-The full-throttle, level-ground acceleration provides a concrete example
-of how the integration settings affect the calculated motion. It includes
-primary engagement, low-ratio seating, free shifting and upper-stop arrival
-within \SI{10}{s}.
+\end{samepage}
 
-\Cref{fig:verification_gross_hybrid_agreement} compares loose, intermediate
-and tight integrations of this same case. The physical inputs and contact
-rules remain fixed; only the integration controls change. Relative and
-absolute tolerances control the solver's estimates of local error, while
-the maximum step caps its adaptive integration step. The tight calculation
-supplies the numerical reference.
+\Cref{fig:verification_gross_hybrid_agreement} first compares loose,
+intermediate and tight integrations of the \SI{10}{s} acceleration, which
+includes primary engagement, low-ratio seating, free shifting and upper-stop
+arrival. Relative and absolute tolerances control the solver's estimates
+of local error, and the maximum step caps its adaptive integration step.
+The tight calculation supplies the numerical reference. Only these controls
+change; the physical inputs, contact rules and numerical seating rule
+remain fixed.
 
-The complete shift curves nearly coincide in panel (a). Panel (b) resolves
-the difference: the loose integration gives shallower returns below the
-engagement position and earlier seating, while the intermediate and tight
-calculations agree closely on this motion. Below the engagement position,
-the primary supplies no belt force or torque, so these differences change
-when it carries belt load. Resolving the short contact changes therefore
-requires more than agreement on the overall upshift.
+The complete shift curves nearly coincide in panel (a). That view alone
+would suggest little sensitivity to the numerical settings. Panel (b)
+reveals what it conceals: the loose integration gives shallower returns
+below the engagement position and earlier seating, while the intermediate
+and tight calculations agree closely on this early motion. Below the
+engagement position, the primary supplies no belt force or torque. The
+short differences therefore change the intervals in which the primary
+carries belt load, despite their small appearance on the overall upshift.
 
-\begin{figure}[!htb]
+\begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{figures/results/verification/gross_motion_hybrid_history.pdf}
-  \caption{Three integrations of the same acceleration. The control triples
+  \caption{Nearly coincident complete shift curves conceal differences in the early contact history. The control triples
   $(\mathrm{rtol},\mathrm{atol},\Delta t_{\max})$ are approximately
   $(1.27\times10^{-2},1.27\times10^{-5},\SI{25.0}{ms})$ for the loose run,
   $(10^{-4},10^{-7},\SI{10}{ms})$ for the intermediate run and
@@ -11027,32 +11114,63 @@ requires more than agreement on the overall upshift.
   \label{fig:verification_gross_hybrid_agreement}
 \end{figure}
 
+These returns describe the implemented transition and numerical seating
+rules, not independently established physical rebound or chatter
+(\Cref{app:study_solver_convergence}).
+
 \begin{samepage}
-The complete response is therefore compared through all five state variables---the two shaft
-speeds, belt speed, shift position and shift speed---together with the order
-and timing of contact and support changes. When the same changes occur,
-motion is compared at equal fractional progress between corresponding
-events, keeping incoming and outgoing states separate. Otherwise, a small
-timing offset could compare a velocity before capture with one already
-changed by capture. Event times are checked separately on the actual clock,
-so this alignment does not hide a timing difference.
+The comparison must therefore examine more than an average difference
+between complete shift curves. We compare all five state variables
+(the two shaft speeds, belt speed, shift position and shift speed), together
+with the order and timing of contact and support changes. The order is
+checked first so that motion under the same sequence of constraints can
+be compared.
 \par\end{samepage}
 
-To compare quantities with different units, each state difference is divided
-by a fixed scale based on the reference motion. Their duration-weighted
-root-mean-square (RMS) difference measures agreement over the complete
-transient. Brief discrepancies can contribute little to this average, so
-the largest sampled difference is also checked. These are differences from
-a numerical reference, not an exact solution.
+Even when that sequence agrees, small timing offsets need care. If one
+calculation has just reached a stop and the other is still approaching it,
+a same-time comparison can subtract a velocity before capture from one
+already changed by capture. To distinguish that timing effect from a
+difference within the corresponding motion, each continuous segment is
+compared at equal fractional progress between its bounding events. The
+states immediately before and after each event are kept separate. Event
+times are also compared on the actual clock, so this alignment does not
+erase their timing differences. A different event sequence fails the formal
+comparison rather than being aligned across unlike regimes.
 
-The wider refinement sweep combines eight relative tolerances with five
-maximum-step caps, reducing absolute tolerance in proportion to relative
-tolerance. The reference is tighter than every combination in this grid.
-Shift speed supplies the largest scaled peak in every completed run;
-panel (b) of
-\Cref{fig:verification_solver_refinement} shows it in physical units.
-Panel (c) shows the largest event-time difference. Both bands span the
-completed step caps at each tolerance.
+Each state difference is divided by a fixed scale based on the reference
+motion to compare quantities with different units. The duration-weighted
+root-mean-square (RMS) difference describes agreement over the complete
+transient; the largest sampled difference retains brief discrepancies that
+contribute little to that average. These are differences from a numerical
+reference, not errors against an exact solution.
+\Cref{app:study_solver_convergence} gives their definitions and the
+numerical acceptance limits. Those limits screen agreement with the
+reference; they are not physical contact thresholds or derived bounds on
+trajectory error. The refinement below is assessed through the measured
+state and timing differences, not a pass count alone.
+
+The formal refinement sweep extends the comparison to eight relative
+tolerances combined with five maximum-step caps, reducing absolute tolerance
+in proportion to relative tolerance. The tight reference is finer than
+every combination in this grid. \Cref{fig:verification_solver_refinement}(a)
+gives the resulting five-state RMS. Shift speed supplies the largest scaled
+peak in every completed run, so panel (b) shows that difference in physical
+units. Panel (c) separately shows the largest event-time difference. The
+bands span the completed step caps at each tolerance.
+
+Across the tested tolerance range, refinement substantially reduces the
+average, local and timing discrepancies. The largest RMS across completed
+step caps falls from $3.23\times10^{-4}$ at $\mathrm{rtol}=10^{-2}$ to
+$1.03\times10^{-6}$ at $3\times10^{-6}$. The peak shift-speed difference
+falls from approximately \SI{22.4}{mm/s} to \SI{0.00356}{mm/s}, and the
+largest event-time difference across caps falls from \SI{7.93}{ms} to
+\SI{29.2}{\micro\second}. Unlike the supplementary loose example in
+\Cref{fig:verification_gross_hybrid_agreement}, every completed main-grid
+calculation reproduces the reference order of contact and support changes.
+The reduction is an overall trend, not monotonic improvement at every
+intermediate setting; \Cref{app:study_solver_convergence} retains the
+nonmonotonic comparisons and the separate absolute-tolerance sweep.
 
 \begin{figure}[H]
   \centering
@@ -11068,96 +11186,97 @@ completed step caps at each tolerance.
   \label{fig:verification_solver_refinement}
 \end{figure}
 
-\begin{samepage}
-The heatmap shows a substantial reduction in discrepancy as the controls
-are tightened. Across the completed step caps, the largest RMS falls from
-$3.23\times10^{-4}$ at $\mathrm{rtol}=10^{-2}$ to
-$1.03\times10^{-6}$ at $3\times10^{-6}$. The local and timing measures
-show that this improvement extends beyond the average motion. The peak
-shift-speed difference falls from approximately \SI{22.4}{mm/s} to
-\SI{0.00356}{mm/s}, while the largest event-time difference across caps
-falls from \SI{7.93}{ms} to \SI{29.2}{\micro\second}.
-Every completed main-grid calculation reproduces the reference order of
-contact and support changes.
-\par\end{samepage}
-
 Only the coarsest combination, $\mathrm{rtol}=10^{-2}$ with a
-\SI{100}{ms} cap, fails to complete and is marked F. At these loose settings,
-a force evaluation would require the ramp to pull on the primary flyweight,
-violating its one-sided contact condition. The finer integrations complete
-without this failure, supporting its interpretation as a numerical failure
-rather than a prediction of physical flyweight lift-off.
+\SI{100}{ms} cap, fails to complete and is marked F. Its force evaluation
+would require the ramp to pull on the primary flyweight, violating the
+one-sided contact condition. Finer integrations of the same case complete
+without this failure. The failed calculation is therefore retained as a
+numerical failure in this comparison, not a resolved prediction of physical
+flyweight lift-off.
 
-The bands also distinguish the roles of the two controls. At a given
-tolerance, changing the step cap has little effect on the peak shift-speed
-difference, but produces a wider spread in event-time differences. Both
-controls therefore matter when assessing the complete transient, even
-when one local measure has become insensitive to the step cap.
+The bands show why tolerance and maximum step must both be considered.
+At a given tolerance, changing the step cap has little effect on the peak
+shift-speed difference, but produces a wider spread in event-time
+differences. Agreement in the first measure would therefore miss some
+remaining sensitivity in when the constraints change.
 
 At the tightest main-grid tolerance, all five step caps give aligned
 shift-position differences below \SI{0.068}{\micro\metre}, compared with
 the approximately \SI{20}{mm} travel scale, and event-time differences below
-\SI{30}{\micro\second}. Together with the reduction in the local speed
-difference, this supports numerical convergence of the calculated
-transient through engagement, shifting and stop arrival. Agreement extends
-to the motion between changes of constraint and to when those changes
-occur, under the fixed contact and seating rules.
+\SI{30}{\micro\second}. The refinement thus supports agreement both
+within corresponding intervals of motion and in when their contact or
+support conditions change. This is the distinction raised by the initial
+shift-curve comparison: resolving the complete transient requires both,
+under the fixed contact and seating rules used here.
 \FloatBarrier
 
 \subsection{Closure Conditioning and Root Structure}
 \label{sec:results_closure_structure}
 
-The time integration relies on a force and acceleration calculation at
-each instant. Its reliability raises three separate numerical questions.
-For a prescribed traction pair, do the mechanical balances remain solvable?
-When a contact sticks, can the traction search reliably recover a pair that
-preserves matching tangential accelerations? Finally, can more than one
-mechanically admissible sticking pair satisfy the same state and applied
-loading? The following tests address these questions in turn.
+The final verification study examines the instantaneous calculation of
+contact loads and accelerations. The residual checks in
+\Cref{sec:results_mechanical_invariants} show that the examined solutions
+satisfy the assembled equations to high numerical precision. Here, we
+examine the numerical sensitivity of the linear solve and the search for
+sticking tractions.
 
-For a prescribed \((\lambda_p,\lambda_s)\),
-\Cref{sec:engaged_mechanical_core} reduces these balances to a
-\(6\times6\) linear system. Sliding supplies its traction directly from
-kinetic friction; sticking uses this same system with trial tractions.
-The implementation retains the two pulley torques among the unknowns,
-as detailed in \Cref{app:num_fixed_lambda}. This gives an \(8\times8\)
-system, but the mechanical solve remains the same: eliminating those
-torques recovers the six-variable formulation.
+The signed traction utilizations \(\lambda_p\) and \(\lambda_s\) describe
+tangential contact force relative to normal loading at the two pulleys.
+For a sliding contact, the kinetic-friction law supplies its utilization.
+For a sticking contact, it is unknown: CINDER must find a value for which
+the resulting accelerations preserve matching belt and pulley-surface
+speeds. This search repeatedly solves the same mechanical balances at
+trial tractions. We first examine those fixed-traction solves,
+then ask how reliably the sticking search recovers a compatible pair and
+whether that pair is unique.
 
-First consider this \(8\times8\) system with the traction pair prescribed.
+\paragraph{Mechanical response at prescribed traction.}
+For specified \((\lambda_p,\lambda_s)\),
+\Cref{sec:engaged_mechanical_core} gives a \(6\times6\) linear system
+for the contact loads and accelerations. The implementation retains the
+two pulley torques as additional unknowns, giving the equivalent
+\(8\times8\) system in \Cref{app:num_fixed_lambda}; eliminating those
+torques recovers the six-variable formulation. The distinction is numerical,
+not an additional physical degree of freedom.
+
 Four states are examined: low-ratio seating, mid-shift and upper-stop motion
-from the level-ground acceleration, and a constructed opening state at
-\(70\%\) engaged travel. At each state, the position, velocities and
-applied shaft loads are held fixed while the traction pair is varied over
-the static-friction range \([-0.65,0.65]^2\) and the wider
-\([-2.6,2.6]^2\) diagnostic range.
+from the reference acceleration, and a constructed opening state at
+\(70\%\) engaged travel. At each state, position, velocities and applied
+shaft loads remain fixed while the traction pair is varied over the
+static-friction range \([-0.65,0.65]^2\) and the wider
+\([-2.6,2.6]^2\) diagnostic range. These are trials of the instantaneous
+force calculation, not successive points along a simulated trajectory.
 
-The mechanical system has full rank at every sampled pair in both ranges,
-so each trial gives a unique set of contact loads and accelerations.
-\Cref{fig:verification_closure_robustness}(a) shows the condition number
-of this \(8\times8\) system at the upper stop, after equilibration.
-Its value at the operating pair is \(8.56\times10^3\), much lower than
-the static-map maximum of \(1.05\times10^6\), indicating much less
-numerical sensitivity there. The maximum lies among trials with negative
-belt loading. Those linear systems still have a unique solution, but the
-belt cannot sustain the calculated forces. Full rank and traction within
-the static-friction range therefore do not replace the physical contact
-checks.
+Every sampled system in both ranges has full numerical rank, so each
+prescribed pair gives one set of contact loads and accelerations. The
+condition number describes the numerical sensitivity of that linear system.
+\Cref{fig:verification_closure_robustness}(a) shows it at the upper stop
+after the row and column equilibration described in
+\Cref{app:num_fixed_lambda}. Its value at the operating pair,
+\(8.56\times10^3\), is much lower than the static-map maximum of
+\(1.05\times10^6\), indicating less numerical sensitivity there.
+The maximum occurs among trials with negative belt loading. Their linear
+systems have unique solutions, but the belt cannot sustain the calculated
+forces. This returns to the distinction in
+\Cref{sec:results_mechanical_invariants}: solving the balances does not
+replace checking the conditions under which their forces can be carried.
+Being inside the static-friction range is not sufficient either.
 
-\begin{samepage}
-For sticking, a further question remains: which traction pair makes that
-mechanical response preserve matching tangential accelerations of the belt
-and pulley surfaces? Panel (b) shows these acceleration mismatches at the mid-shift state.
-Each point still uses one fixed-traction mechanical solve; the solid and
-dashed zero contours mark the pairs that preserve sticking at the primary
-and secondary, respectively. Their intersection satisfies both conditions
-and determines the sticking traction pair.
-\par\end{samepage}
+The sticking search asks which of these trial pairs gives matching belt
+and pulley-surface accelerations at both contacts.
+\Cref{fig:verification_closure_robustness}(b) maps the two acceleration
+mismatches at the mid-shift state. The solid zero contour marks
+pairs with no primary mismatch; the dashed contour marks pairs with no
+secondary mismatch. A point on only one contour preserves sticking at only
+that contact. An intersection satisfies both conditions and supplies a
+sticking pair, subject to the same contact checks. Finding this intersection
+is the nonlinear traction search, distinct from the linear force calculation
+performed at each point.
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{figures/results/verification/closure_robustness.pdf}
-  \caption{The common mechanical solve and the additional sticking condition.
+  \caption{The response at prescribed traction and the additional condition needed to select sticking traction.
   Both panels use \(241\times241\) static-capacity grids.
   (a) Equilibrated mechanical condition number at the upper-stop state;
   hatching marks trials that fail belt-loading or support conditions.
@@ -11169,83 +11288,141 @@ and determines the sticking traction pair.
   \label{fig:verification_closure_robustness}
 \end{figure}
 
-Recovery of that intersection was checked from different starting guesses
-at 15 operating states. Four come from the acceleration history; eleven
-constructed cases cover forward and reverse rotation, low, middle and high
-travel, increased shaft loading, and free opening and closing at three
-travel positions. Their individual results are listed in
-\Cref{tab:closure_named_states}.
+\paragraph{Recovery from different starting guesses.}
+The next test keeps each state and its shaft loading fixed and repeats the
+sticking search from different initial guesses. It uses 15 operating
+states. Four come from the
+acceleration history; eleven constructed cases cover forward and reverse
+rotation, low, middle and high travel, increased shaft loading, and free
+opening and closing at three travel positions
+(\Cref{tab:closure_named_states}). At each state, seven starting values
+for each traction give 49 starting pairs spanning the static-friction range.
+Of the 735 searches, 666 reach sticking. Every accepted result at a given
+state recovers the same operating solution.
 
-At each state, seven starting values for each traction are combined into
-49 starting pairs spanning the static-friction range. Repeating the search
-from these different parts of the traction plane checks whether it returns
-to the same solution. Of the 735 searches, 666 reach sticking, and every
-accepted result at a given state recovers the same operating solution.
+The other 69 attempts terminate with nonzero acceleration mismatches.
+These are residuals of the sticking conditions, distinct from the residuals
+of the linear equations evaluated at each trial pair. Although the optimizer
+reports success, the sticking-compatibility check rejects them. The retained
+mismatch norms range from \SI{13.31}{m/s^2}
+to \SI{424.36}{m/s^2}, compared with at most \SI{3.10e-11}{m/s^2}
+for the accepted searches (\Cref{app:study_closure_conditioning}).
+These are not small residuals just outside an acceptance threshold.
+Other guesses recover an admissible root at those same states, so the
+failures concern finding an available root, not insufficient friction or
+absence of a sticking response. A wider starting grid at the four mapped states also recovers
+only their existing solutions. Recovery thus depends on the starting guess,
+and none of these finite searches establishes uniqueness.
 
-The remaining 69 attempts stop with nonzero acceleration mismatches.
-Other starting guesses recover an admissible sticking solution at those
-same states, so these failures concern finding an available root, rather
-than insufficient friction to sustain sticking. A wider starting grid at
-the four mapped states also recovers only their existing solutions.
-The same sticking response is therefore recovered repeatedly at each
-state, although the numerical search remains sensitive to its starting guess.
-
-Repeated recovery of the same solution at the sampled operating states
-does not establish uniqueness. A separate fixed-state loading continuation
-therefore asks whether distinct admissible sticking responses can satisfy
-the same applied shaft loading. It uses a constructed opening state at
+\begin{samepage}
+\paragraph{Two admissible responses at the same load.}
+The targeted example gives two distinct, mechanically admissible sticking
+responses at the same state and external shaft loading. The constructed
+state is opening at
 \(95\%\) engaged travel, with \(-40~\mathrm{mm/s}\) shift speed and
-\(3000~\mathrm{rpm}\) primary speed. The primary boundary torque is fixed at
-\(-81.15~\mathrm{N\,m}\) while the secondary torque varies. Both shafts
-rotate positively, so at the selected positive secondary torque the secondary
-supplies power and the primary absorbs it. These are fixed-state bench loads,
-rather than another vehicle trajectory.
+\(3000~\mathrm{rpm}\) primary speed. The primary and secondary boundary
+torques are fixed at \(\tau_{\mathrm B,p}=-81.15~\mathrm{N\,m}\) and
+\(\tau_{\mathrm B,s}=+189.96~\mathrm{N\,m}\), respectively. Both shafts
+rotate positively, so the secondary boundary supplies power and the primary
+boundary absorbs it. The hardware, all positions and velocities, attached
+inertias and both boundary torques are identical for the two responses.
+These are fixed-state bench conditions, not another vehicle trajectory;
+\Cref{app:study_closure_conditioning} gives their complete specification.
 
-At \(+189.96~\mathrm{N\,m}\) secondary torque,
-\Cref{fig:verification_closure_fold}(a) has two intersections. Both pairs
-satisfy sticking and pass the friction, belt-loading and actuator-contact
-checks. They give different responses: the secondary normal resultant is
-\SI{2.401}{kN} at root 1 and \SI{1.669}{kN} at root 2, with different
-accelerations as well. Root 2 is closer to loss of wrap contact: its minimum
-secondary local normal loading is \SI{0.243}{N/rad}, compared with
-\SI{20.84}{N/rad} at root 1.
+\end{samepage}
 
-Panel (b) shows how both pairs belong to one connected sticking branch.
-As secondary traction increases, the required secondary torque first rises
-and then falls, turning near \SI{197.39}{N.m}. The selected load consequently
-intersects both sides of the turn. Increasing traction changes the normal
-loads and accelerations through the coupled balances, so it need not increase
-the compatible boundary torque monotonically. The mechanical matrix remains
-full rank throughout this branch: each prescribed pair still gives one
-force response, while two different pairs can satisfy the sticking conditions
-under the same applied load.
+Under these fixed inputs, the two zero-contour intersections in
+\Cref{fig:verification_closure_fold}(a) identify different sticking
+traction pairs. Both pass the friction, belt-loading and actuator-contact
+checks, but they give different internal loads and accelerations.
+The secondary normal resultant is \SI{2.401}{kN} at root 1 and
+\SI{1.669}{kN} at root 2. Root 2 is also closer to loss of local wrap
+contact: its minimum secondary normal loading is \SI{0.243}{N/rad},
+compared with \SI{20.84}{N/rad} at root 1. Thus the prescribed-load
+sticking problem admits at least two distinct instantaneous responses,
+not merely two searches converging to the same answer.
+
+To show how these roots are connected, \Cref{fig:verification_closure_fold}(b)
+uses a separate inverse calculation. In the ordinary transient calculation,
+both boundary torques are supplied
+and the sticking traction utilizations are unknown. To trace this branch
+instead, the diagnostic prescribes \(\lambda_s\) and solves the two
+sticking conditions for \(\lambda_p\) and the secondary boundary torque
+\(\tau_{\mathrm B,s}\), keeping the state and primary boundary torque
+fixed.
+
+The external load is varied only by this diagnostic search; each trial still
+supplies that load to the mechanical calculation. This boundary torque is
+distinct
+from the secondary belt torque \(\tau_s\) returned by the mechanical
+solve in \Cref{app:num_fixed_lambda}. The construction therefore maps
+compatible external loads without changing the input--output roles used
+to advance a transient.
 
 \begin{figure}[H]
   \centering
   \includegraphics[width=\linewidth]{figures/results/verification/sticking_closure_fold.pdf}
-  \caption{Two sticking responses at the same opening state and applied load.
-  (a) Dimensional acceleration mismatch and the two zero contours at the
-  selected shaft torques. The marked roots use the same identifiers in both
+  \caption{Two sticking responses at identical state and external shaft loading.
+  (a) Dimensional acceleration mismatch and the two zero contours with both
+  boundary torques fixed. The marked roots use the same identifiers in both
   panels; grey marks loss of local wrap compression.
-  (b) Secondary boundary torque required to maintain sticking along the
-  connected branch, with primary boundary torque fixed. The selected load
-  intersects the branch twice. The dotted extension fails local wrap
-  compression and is not an admissible continuation. Secondary traction is
-  a branch coordinate, not time or shift position. Exact state, loads and
-  signed responses are given in \Cref{app:study_closure_conditioning}.}
+  (b) Inverse calculation of secondary boundary torque at prescribed secondary
+  traction utilization, with the state and primary boundary torque fixed.
+  The selected external load intersects the connected branch twice.
+  The dotted extension fails local wrap compression and is not an admissible
+  continuation. Secondary traction utilization is a branch coordinate, not
+  time or shift position. Exact state, loads and signed responses are given
+  in \Cref{app:study_closure_conditioning}.}
   \label{fig:verification_closure_fold}
 \end{figure}
 
-This distinction also matters when only one contact sticks. The targeted
-example in \Cref{app:study_closure_conditioning} admits two secondary sticking
-tractions with primary traction fixed at its kinetic value, at the onset of
-primary sliding. Reducing the search to one unknown therefore does not by
-itself ensure a unique sticking solution.
+Along the branch in \Cref{fig:verification_closure_fold}(b), the required
+secondary boundary torque first rises and then falls as \(\lambda_s\)
+increases, turning near \SI{197.39}{N.m}. Returning to the prescribed
+external torque of \(+189.96~\mathrm{N\,m}\) selects the two intersections
+with the horizontal line. Both recover the same external loading used in
+panel (a), but at different traction pairs. The inverse calculation reveals
+the multiplicity; the two roots are solutions of the original problem with
+both boundary torques fixed.
 
-\begin{samepage}
-Within the sampled static and expanded ranges, the fixed-traction mechanical systems have full rank. At each of the 15 operating states, every accepted search recovers the same sticking root. The targeted loading examples nevertheless admit more than one admissible root; these roots are locally isolated away from the turn. Using the preceding accepted traction pair helps CINDER follow the nearby branch while rechecking compatibility and contact limits. This guides the numerical choice without establishing a physical selection law. No root jump was detected in the other reported calculations.
-\par\end{samepage}
+The \(8\times8\) linear system for loads and accelerations at a prescribed
+traction pair (\Cref{app:num_fixed_lambda}) remains full rank throughout
+the displayed branch. Each prescribed pair therefore still gives one
+mechanical response. What is not unique is the sticking traction pair:
+two different pairs produce responses that satisfy both sticking conditions
+under the same state and applied shaft loading. Uniqueness of the
+fixed-traction linear solve therefore does not establish uniqueness of the
+complete sticking solution.
+
+The same possibility remains when only one contact sticks. In the targeted
+mixed-contact example of \Cref{app:study_closure_conditioning}, primary
+traction is fixed at its kinetic value at the onset of primary sliding,
+yet two secondary sticking tractions are admissible. Reducing the search
+to one unknown therefore does not by itself ensure uniqueness.
+
+These tests distinguish a solvable fixed-traction system from reliable
+recovery and uniqueness of its sticking response. The sampled fixed-pair
+systems have full rank, and every accepted search at each of the 15
+operating states recovers the same root. The targeted loading examples
+nevertheless admit multiple roots, locally isolated away from the turn.
+Using the preceding accepted traction pair helps CINDER follow the nearby
+branch while rechecking compatibility and contact limits. This guides the
+numerical choice without supplying a physical branch-selection law.
+No root jump was detected in the other reported calculations.
+
+The internal checks thus support three aspects of the calculation:
+accurate equation solves and admissible contact loads across the tested
+regimes, an energy account that includes both continuous losses and
+captures, and numerical convergence of the reference motion and its regime
+changes under the fixed contact and seating rules. The targeted root study
+identifies states and shaft loads with more than one admissible instantaneous
+sticking response. The independent-model benchmark that follows examines
+how the predicted
+motion compares with a different description of the transmission, beyond
+these checks of internal consistency.
 \FloatBarrier
+
+\endgroup
 
 \begingroup
 \clubpenalty=10000
@@ -11276,65 +11453,70 @@ Within the sampled static and expanded ranges, the fixed-traction mechanical sys
 \section{Independent Transient-Model Benchmark}
 \label{sec:results_ballew_benchmark}
 
-The preceding checks establish the consistency of CINDER's calculated motion.
-A comparison with an independent formulation now examines the response under reconstructed common external conditions, using a model with a more detailed belt description. Ballew's discretized
-rubber-belt model provides a five-second ATV acceleration case with published
-shaft-speed histories, primary clamping force and controller gains
-\citep{Ballew2015}. Its speeds are produced under feedback, however, so the
-comparison must consider both the motion and the force used to obtain it.
-Reconstructing the feedback allows the controller to adjust CINDER's clamp
-demand; imposing Ballew's published force instead tests the response to a
-common force history.
+The internal checks establish that CINDER solves its own formulation
+consistently. The independent-model benchmark now examines where its
+predicted response agrees with, or differs from, a model using a more
+detailed belt representation under reconstructed common operating
+conditions.
+
+Ballew's discretized rubber-belt model reports a five-second ATV
+acceleration with shaft speeds, primary clamping force and controller
+gains \citep{Ballew2015}. The primary speed is regulated by adjusting
+the clamp, so a close speed history alone would not establish agreement
+in the force required to produce it. We therefore compare both the
+controlled speeds and the calculated clamp, then prescribe Ballew's
+published clamp history directly to CINDER. The second comparison
+reveals how the two formulations respond when feedback can no longer
+compensate by changing that force.
 
 \subsection{Benchmark Reconstruction}
 \label{sec:results_ballew_reconstruction}
 
-These benchmark cases replace the reference mechanical actuator laws with
-the axial-force inputs used in Ballew's model. The comparison therefore tests
-CINDER's shaft, shift and belt response under the reconstructed benchmark
-loading rather than the reference Baja actuator mechanics.
+The reconstruction matches Ballew's published case wherever the two
+formulations have corresponding inputs, rather than using the Baja
+reference actuators and vehicle. Both protocols share the reconstructed
+belt geometry, published belt mass and combined shaft inertias, ATV
+road-load boundary, constant primary torque of \SI{18}{N.m}, and
+secondary closing force of \SI{2000}{N}. The initial shaft speeds
+are Ballew's tabulated \(2500\) and \(1136~\mathrm{rpm}\); CINDER's
+compatible initial belt speed and shift position follow from that
+geometry. No physical parameter or controller gain is fitted to the
+published histories.
 
-Both protocols use the same reconstructed belt geometry, shaft inertias and
-ATV road-load boundary, with a constant primary torque of \SI{18}{N.m} and
-secondary closing force of \SI{2000}{N}. The initial shaft speeds are Ballew's
-tabulated \(2500\) and \(1136~\mathrm{rpm}\); a compatible belt speed and shift
-position follow from the reconstructed geometry. These inputs belong to the
-published benchmark rather than the Baja reference. \Cref{app:study_ballew}
-gives the source quantities, their translation into CINDER and the numerical
-settings. The accompanying
-\ResultsCode{studies/ballew-2015/provenance/RECONSTRUCTION.md}{reconstruction record}
-identifies the source locations, digitization procedure and choices needed to
-re-create the case. No physical parameter or controller gain is fitted to the
-reference histories.
-
-The translations preserve the published belt mass and combined shaft
-inertias. Friction coefficients are converted between the two normal-force
-conventions so that the same clamp gives the same gross tangential capacity.
-Both translating sheave masses are set to zero because Ballew obtains
-radial position from an algebraic axial-force balance. The reconstruction
-retains the present formulation's belt inertia and reduced shift dynamics.
-Ballew also initializes internal belt-deformation states, including zero
-longitudinal tension, that have no direct counterpart in the present
-formulation. The reconstruction therefore matches the specified external
-conditions without making the internal initial states identical.
+Some differences cannot be removed by matching inputs. The friction
+coefficients are converted between normal-force conventions so that
+the same clamp gives the same gross tangential capacity. Translating
+sheave masses are set to zero to reflect Ballew's algebraic
+axial-force balance, while CINDER retains its reduced shift dynamics
+and belt inertia. Ballew also specifies internal deformation states,
+including zero initial longitudinal tension, which have no direct
+equivalent in CINDER's reduced belt description. The comparison
+therefore matches the available external conditions without claiming
+identical internal states or equations. The exact reconstruction,
+source values and numerical settings are documented in
+\Cref{app:study_ballew} and the accompanying
+\ResultsCode{studies/ballew-2015/provenance/RECONSTRUCTION.md}{reconstruction record}.
 
 \subsection{Closed- and Open-Loop Comparisons}
 \label{sec:results_ballew_closed_loop}
 \label{sec:results_ballew_force_replay}
 
-In the closed-loop protocol, the primary clamp regulates speed toward
+The two protocols differ in what is supplied and what can adjust.
+In the feedback test, the primary clamp regulates speed toward
 \(2500~\mathrm{rpm}\). Ballew reports the PI and feed-forward gains but does
-not fully specify the controller equation. The reconstruction uses those
-gains in the force law of \Cref{eq:ballew_pi_force_law}, with zero initial
-integral error and no added saturation. The published force is an output
-reference for this comparison.
+not fully specify the controller equation. The reconstruction therefore
+uses those gains in the law of \Cref{eq:ballew_pi_force_law}, with zero initial
+integral error and no added saturation. The clamp is an output in this
+test, and the published force is its comparison reference.
 
-The open-loop protocol instead prescribes that force. Ballew's digitized
-Figure~45 history is applied by piecewise-linear interpolation, with its first
-visible value held back to \(t=0\). All other reconstructed inputs are
-unchanged. The two columns of \Cref{fig:results_ballew_protocols} therefore
-compare the same shaft quantities while distinguishing a force calculated
-by feedback from one supplied as an input.
+In force replay, the clamp is instead an input. Ballew's digitized
+Figure~45 history is applied through piecewise-linear interpolation,
+with its first visible value held back to \(t=0\). Every other
+reconstructed input is unchanged. The two columns of
+\Cref{fig:results_ballew_protocols} show these protocols side by side.
+The feedback comparison reports CINDER's clamp demand alongside the
+regulated shaft speeds; the replay comparison shows the shaft response
+to Ballew's prescribed clamp.
 
 \begin{figure}[H]
   \centering
@@ -11348,16 +11530,33 @@ by feedback from one supplied as an input.
   \label{fig:results_ballew_protocols}
 \end{figure}
 
-With feedback, the primary speed remains near the target but oscillates much
-more strongly than the published history. The secondary speed also differs
-in shape: CINDER levels off near \(1200~\mathrm{rpm}\), while Ballew's result
-continues toward \(1270~\mathrm{rpm}\). Their speed RMSE values are
-\(110\) and \(33~\mathrm{rpm}\), respectively
-(\Cref{tab:results_ballew_comparison}). The primary-clamp RMSE is much larger
-relative to its reference, at \SI{1.20}{kN}, or \(46.66\%\).
-Thus the modest shaft-speed errors coexist with a substantially different
-force demand. Because clamping governs both the shift balance and available
-traction, that difference matters to the transmission response.
+With feedback, the primary speed remains near the target, although CINDER's
+oscillation is much stronger than in the published history. The secondary
+speed differs in shape as well: CINDER levels off near \(1200~\mathrm{rpm}\),
+while Ballew's result continues toward \(1270~\mathrm{rpm}\). Their
+primary- and secondary-speed RMSE values are \(110\) and
+\(33~\mathrm{rpm}\), respectively
+(\Cref{tab:results_ballew_comparison}).
+
+The required clamping force tells a different story. Its RMSE is
+\SI{1.20}{kN}, or \(46.66\%\) relative to the reference. This is not
+merely an incidental input difference: clamping participates in the
+shift balance and governs available traction. By changing that force,
+feedback can keep the controlled shaft history relatively close even
+when the modeled transmission requires different internal loading.
+Agreement in regulated speed therefore does not establish agreement
+in the underlying force--motion relationship.
+
+
+Prescribing Ballew's force removes that adjustment. CINDER's primary
+speed now falls to roughly \(500~\mathrm{rpm}\) after the initial
+transient rather than staying near \(2500~\mathrm{rpm}\).
+The primary-speed and shaft-ratio errors approach \(78\%\).
+The secondary-speed history is actually closer to the published result
+than it was under feedback, which illustrates why agreement in one
+output must not stand for agreement in the coupled response. Under
+feedback the controller can compensate by changing clamp; under the
+same imposed clamp, the primary response differs greatly.
 
 \begin{table}[H]
   \centering\small
@@ -11380,29 +11579,27 @@ traction, that difference matters to the transmission response.
   \label{tab:results_ballew_comparison}
 \end{table}
 
-Removing the controller's adjustment makes the primary-speed discrepancy much
-larger. Under force replay, CINDER's primary speed falls to roughly
-\(500~\mathrm{rpm}\) after the initial transient, rather than remaining near
-\(2500~\mathrm{rpm}\). Its primary-speed and shaft-ratio errors approach
-\(78\%\), even though the secondary speed is closer to Ballew's result than
-in the controlled case. Agreement at the output shaft alone would therefore
-conceal a very different relation between the two shaft motions.
-
 \subsection{Internal Motion and Slip}
 \label{sec:results_ballew_internal_motion}
 
-The controlled case also illustrates why similar shaft speeds need not imply
-similar belt motion. This benchmark has no relative sheave-rotation mechanism,
-so \(\omega_p/\omega_s\) would equal
-\(r_{s,\mathrm{eff}}/r_{p,\mathrm{eff}}\) if both contacts were sticking.
-\Cref{fig:results_ballew_internal_response}(a,b) compares these ratios within
-CINDER. The shaft-speed ratio stays near two, while the radius ratio repeatedly
-moves between approximately \(0.46\) and \(2.49\), reaching the low-ratio seat.
-The difference between them shows that the shaft speeds do not track the
-large excursions of the belt along the pulleys. Tangential slip allows the belt transport speed to differ from the pulley surface speeds and dissipates energy at those contacts. Panel~(c) shows \SI{19.7}{kJ} of
-cumulative modeled slip loss over the five seconds, contributed by both
-contacts. These internal quantities describe CINDER's response; corresponding
-histories are not available from the published benchmark for comparison.
+The controlled shaft histories also leave the belt's running geometry
+and slip unresolved. We therefore examine CINDER's effective-radius
+ratio alongside its shaft-speed ratio during the feedback run. This
+reconstructed benchmark has no relative sheave-rotation mechanism.
+If both contacts were sticking, the shaft-speed ratio
+\(\omega_p/\omega_s\) would equal the effective-radius ratio
+\(r_{s,\mathrm{eff}}/r_{p,\mathrm{eff}}\).
+
+In \Cref{fig:results_ballew_internal_response}(a,b), the shaft ratio
+stays near two while the radius ratio repeatedly ranges from
+approximately \(0.46\) to \(2.49\), reaching the low-ratio seat.
+The regulated shaft histories thus conceal large modeled excursions
+of the belt's running geometry. Slip allows the independent belt
+transport speed to differ from the pulley surfaces and dissipates
+energy. Panel~(c) records \SI{19.7}{kJ} of cumulative modeled slip loss
+over five seconds, with contributions from both contacts. These
+quantities describe CINDER's internal response; corresponding Ballew
+histories are not available for direct comparison.
 
 \begin{figure}[H]
   \centering
@@ -11431,16 +11628,22 @@ resolution.
 \subsection{Interpretation of the Benchmark Differences}
 \label{sec:results_ballew_interpretation}
 
-Force replay shows that the discrepancy does not arise solely from the
-reconstructed controller: the models also respond differently when its
-adjustment is removed. The principal difference in the belt descriptions is
-the motion each can represent. Ballew resolves internal deformation and local
-nodal motion, whereas the present formulation uses a fixed belt length, one
-transport speed and a prescribed path controlled by the shift coordinate.
-Local deformation and force
-redistribution can therefore alter the response to a given clamp. The
-unmatched initial tension and other necessary reconstruction choices still
-limit how directly this difference can be assigned to any one belt mechanism.
+The two protocols do more than compare individual curves. Under
+feedback, the reconstructed models produce relatively close controlled
+speeds with substantially different primary clamp demand. When that
+force is held to Ballew's published history, the large primary-speed
+discrepancy shows that their reconstructed force--motion responses are
+not interchangeable. CINDER's internal histories illustrate why an
+apparently similar shaft history cannot specify the ratio and slip
+response that produced it.
+
+Ballew resolves internal belt deformation and local nodal motion,
+whereas CINDER retains fixed belt length, one transport speed, and
+a prescribed path controlled by the shift coordinate. These
+differences can change the response to a given clamp. However,
+the unmatched initial tension and necessary reconstruction choices
+also remain. The present comparison cannot isolate one omitted belt
+mechanism as the cause of the discrepancy.
 
 \begin{samepage}
 Compliance and damping have different roles in that explanation. Compliance
@@ -11452,37 +11655,46 @@ attributed to the added linear damper used in his separate comparison
 controlled changes to the belt descriptions.
 \end{samepage}
 
-Taken together, the two protocols show that matching a controlled speed is an
-incomplete test of a CVT model. The required clamp and the response when that
-clamp is imposed provide additional, distinct information. Here they reveal
-a substantial difference in the reconstructed relation between clamp force,
-shift and slip, despite the closer controlled shaft histories. The benchmark
-therefore identifies where the present formulation's reduced belt description
-needs further physical assessment; it is an independent model comparison, not
-experimental validation of either formulation.
+The comparison therefore reveals a meaningful difference that the
+controlled shaft histories alone would conceal. Feedback produces
+relatively close selected speeds while demanding substantially
+different clamping forces; imposing the published force instead
+produces a much larger primary-speed discrepancy. Alongside the
+predicted radius excursions and slip loss, these results identify
+the clamp--motion and belt-contact response as important targets
+for further comparison. The force demand and the belt-contact response therefore provide
+essential evidence alongside controlled shaft-speed histories.
 \FloatBarrier
 
 \section{Dynamic Mechanics Retained in the Formulation}
 \label{sec:results_dynamic_mechanics}
 
-The preceding consistency checks, numerical refinements and comparison with
-Ballew provide a basis for examining the additional dynamics retained in the
-formulation. The primary flyweights, secondary helix and belt are considered in
-turn to determine how large these contributions become and how much they
-change the predicted motion. Their force and torque contributions are
-evaluated along the full-model motion; separately integrating a reduced
-model establishes the effect of omitting them.
+The benchmark used axial-force inputs in place of the mechanical actuators.
+We now return to the Baja reference assembly to examine the actuator and
+belt dynamics identified in \Cref{sec:contributions}. The actuator
+comparisons use the equilibrium closing forces discussed in
+\Cref{sec:lit-actuation} as a reference. Evaluating the dynamic and
+quasi-static force laws at the same point on the full-model
+trajectory isolates the force due to acceleration. Integrating the two
+models separately shows how much the predicted motion changes. For the
+belt, the comparisons first assess the response to reducing its density
+consistently, then relate the individual inertial contributions to the
+pulley tractions and load relationship. Separate omission tests examine
+the two contributions associated with shift speed.
+
+The reference drive provides a common starting point for all three
+comparisons. The vehicle accelerates on level ground at full throttle, starting
+with the primary at \SI{1800}{rpm} and the belt and vehicle at rest (\Cref{app:common_physical_configuration,app:results_boundary_models}).
 
 \subsection{Primary Actuation Dynamics}
 \label{sec:results_primary_actuator_dynamics}
 
-For the primary, the question is how much the flyweights' pivot motion changes
-the closing force and the resulting shift. The quasi-static flyweight force,
-denoted \(F_{\mathrm{fw},x_p}^{\mathrm{QS}}\), is the centrifugal closing
-force at a given shaft speed and sheave position. As the sheave moves, the
-flyweights also swing about their pivots, and accelerating this motion changes
-the force delivered to the sheave. With \(x_p=s\),
-\Cref{eq:primary_flyweight_axial_force} separates into
+The primary sheave accelerates across the belt clearance and slows sharply
+at first contact. To compare engagement with the gentler upshift that
+follows, we separate the flyweight force in \Cref{eq:primary_flyweight_axial_force}
+into its centrifugal value at the current shaft speed and sheave position
+and the correction due to pivot acceleration. With \(x_p=s\), this gives
+
 \begin{equation}
 \begin{aligned}
  F_{\mathrm{fw},x_p}
@@ -11495,33 +11707,30 @@ the force delivered to the sheave. With \(x_p=s\),
 \end{aligned}
 \label{eq:results_primary_dynamic_decomposition}
 \end{equation}
+
 The first correction opposes shift acceleration. Its coefficient
-\(I_f(dq_f/ds)^2\) is the flyweight pivot inertia expressed as a mass acting
-on the shift coordinate; it ranges from \SI{0.519}{kg} to \SI{0.572}{kg}
-over the reference mechanism's engaged travel. The second correction arises
-because the flyweight rotation per unit sheave travel changes along the ramp.
+\(I_f(dq_f/ds)^2\) is the flyweight pivot inertia expressed in the shift
+coordinate and ranges from \SI{0.519}{kg} to \SI{0.572}{kg} over engaged
+travel. The second correction accounts for the variation in flyweight
+rotation per unit sheave travel along the ramp.
 
-The comparison retains the same flyweights, ramp and spring. The quasi-static
-primary omits these two force corrections and holds its shaft-axis inertia
-at the initial value, while the secondary remains dynamic. It therefore also
-omits the changing angular-momentum contribution derived in
-\Cref{sec:primary_pulley_rotational_dynamics}. The exact reduction and study settings are given
-in \Cref{app:results_quasistatic_actuators,app:study_primary_dynamics}.
+The quasi-static primary retains the centrifugal term and the same spring.
+In the separately integrated comparison it also holds the shaft-axis
+inertia at its initial value (\Cref{sec:primary_pulley_rotational_dynamics}).
+The trajectories therefore differ through both the force law and the
+changing flyweight inertia about the shaft. Both models use the dynamic
+secondary (\Cref{app:results_quasistatic_actuators,app:study_primary_dynamics}).
 
-A first measure of these effects comes from the reference level-ground
-acceleration. It starts with the vehicle and
-belt at rest and the primary at \SI{1800}{rpm}, under the full-throttle engine
-and vehicle boundaries of \Cref{app:results_boundary_models}. In
-\Cref{fig:results_primary_dynamics}(a), retaining the primary dynamics lowers
-the closing speed at first belt contact from about \SI{673}{mm/s} to
-\SI{565}{mm/s}, and delays that contact by \SI{1.93}{ms}.
-Immediately afterward, the flyweights decelerate and their inertial
-contribution adds \SI{74.8}{N} to the closing action. Panel (b) shows why this
-is appreciable: the spring opposes most of the \SI{1404}{N} centrifugal
-force. The flyweight and spring contributions then sum to \SI{244.5}{N},
-compared with \SI{169.7}{N} when evaluated without the pivot terms at the
-same state. These are the actuator forces before the belt reaction, not the
-impulse at capture.
+Retaining the primary dynamics lowers the closing speed at first belt
+contact from about \SI{673}{mm/s} to \SI{565}{mm/s} and delays contact by
+\SI{1.93}{ms} (\Cref{fig:results_primary_dynamics}(a)). Immediately after
+capture the flyweights decelerate, adding \SI{74.8}{N} to the closing
+force. In panel~(b) the spring opposes most of the
+\SI{1404}{N} centrifugal force, leaving \SI{169.7}{N} before the pivot
+contribution is included. Including the pivot contribution brings the net actuator
+force to \SI{244.5}{N} at the same state. Both values are evaluated
+before subtracting the belt reaction in the continuous motion immediately
+following capture.
 
 \begin{figure}[H]
   \centering
@@ -11536,43 +11745,39 @@ impulse at capture.
   \label{fig:results_primary_dynamics}
 \end{figure}
 
-The later shifting is much gentler. Over the sampled engaged motion from
-\SI{0.1}{s} to \SI{10}{s}, the largest pivot-force correction is only
-\SI{0.045}{N}, and the largest magnitude relative to the simultaneous
-centrifugal force is \num{0.00147}\%. The distinction is the motion of the
-flyweights: the same mechanism that changes the engagement response operates
-very close to its quasi-static axial-force law during the subsequent shift.
+The first-contact time and approach speed are stable at the reported
+precision, although the small subsequent seating events are more sensitive
+to numerical refinement (\Cref{app:study_primary_dynamics}). During the
+gentler motion from \SI{0.1}{s} to \SI{10}{s}, the largest sampled pivot
+correction is \SI{0.045}{N}. Its largest magnitude relative to the
+simultaneous centrifugal force is \num{0.00147}\%.
 
-Changing the applied torque tests whether this remains true away from that
-smooth drive. The primary torque is increased or decreased by
-\SI{5}{N.m}, \SI{10}{N.m} or \SI{20}{N.m}, with rise times of
-\SI{5}{ms}, \SI{20}{ms}, \SI{100}{ms} and \SI{250}{ms}, starting near
-20\%, 50\% and 80\% of engaged travel. All these cases remain in free
-shifting with both contacts sticking. \Cref{fig:results_primary_ramps}(a)
-shows that faster changes increase the force correction, but it remains
-small throughout this tested range. In the selected \SI{-20}{N.m},
-\SI{5}{ms} case at mid travel, the resolved peak is \SI{-1.83}{N}, or
-\num{0.0510}\% of the centrifugal force. The acceleration term accounts
-for almost all of it; the motion-ratio term is below \SI{0.001}{N} at that
-instant. Even this rapid torque change produces far less flyweight
-acceleration than engagement does.
+To see whether a rapid change in engine torque can excite the same
+flyweight motion while the belt is already engaged, we increase or
+decrease the applied primary torque by \SI{5}{N.m}, \SI{10}{N.m} or
+\SI{20}{N.m}. The changes begin near 20\%, 50\% or 80\% of engaged
+travel and take \SI{5}{ms}, \SI{20}{ms}, \SI{100}{ms} or \SI{250}{ms}.
+Both contacts stick and the sheaves shift freely in every case.
+\Cref{fig:results_primary_ramps}(a) shows that shorter rises generally
+give larger pivot corrections. In the selected mid-travel reduction of
+\SI{20}{N.m} over \SI{5}{ms}, the resolved peak is \SI{-1.83}{N}, or
+\num{0.0510}\% of the simultaneous centrifugal force. Almost all of
+it comes from shift acceleration. The term due to the changing ramp
+motion ratio is below \SI{0.001}{N} at that instant. Even this short
+torque rise accelerates the flyweights far less than engagement does.
 
-Because both models are already shifting when the torque ramp begins, their
-absolute motions include the response already underway as well as the
-response to the added load. Each loaded run is therefore compared with that
-model's own continuation under the original engine boundary and no torque
-increment. Subtracting the continuation isolates the additional shift caused
-by the torque ramp.
+The primary is already closing when the torque changes. To isolate the
+additional shift, panel~(b) compares each loaded run with the same
+model continued under the original engine torque.
 
-The torque reduction initially lowers the belt's opening reaction more than
-the actuator's closing force, so the primary closes further than it would
-without the added torque.
-Panel (b) shows a shift response of about \SI{0.82}{mm}, with a maximum
-full--quasi-static difference of \SI{2.53}{\micro\metre}. The corresponding
-primary-speed difference is \SI{0.670}{rpm}. These response differences
-remain stable when both integration tolerances are tightened tenfold
-(\Cref{app:study_primary_dynamics}). The small force correction is therefore
-accompanied by a small, numerically resolved change in the motion.
+In the selected case the torque reduction initially relieves the belt's
+opening force more than it reduces the actuator's closing force. The
+primary consequently closes farther than it would have under the original
+torque. Against this additional shift of about \SI{0.82}{mm}, the largest
+difference between the full and quasi-static shift responses is
+\SI{2.53}{\micro\metre}. The primary-speed responses differ by up to
+\SI{0.670}{rpm}. Tightening both integration tolerances tenfold leaves
+these differences stable (\Cref{app:study_primary_dynamics}).
 
 \begin{figure}[H]
   \centering
@@ -11589,29 +11794,25 @@ accompanied by a small, numerically resolved change in the motion.
   \label{fig:results_primary_ramps}
 \end{figure}
 
-For this primary mechanism, the centrifugal approximation consequently
-reproduces the full-model response closely for the smooth shifting and torque
-changes examined here. Engagement requires a different level of detail: the
-rapid flyweight motion changes both the approach to contact and the force
-subsequently delivered to the sheave. Retaining the primary dynamics allows
-both parts of the same drive to be represented without applying the
-quasi-static reduction to the engagement motion where the two responses
-separate.
+The centrifugal approximation thus gives nearly the same additional shift
+in the mid-travel torque test. Its clearest departure in this drive occurs
+as the primary crosses the belt clearance and begins to load the belt,
+where pivot motion affects both the approach speed and the closing force
+available immediately after contact.
 \FloatBarrier
 
 \subsection{Secondary Helix Dynamics and Transient Sensitivity}
 \label{sec:results_secondary_helix}
 
-The secondary also has a rotational contribution to its shift inertia.
-The primary flyweights swing about their pivots, whereas the helix makes
-the movable secondary sheave turn about the shaft axis as it moves axially.
-This relative rotation adds to the shaft rotation, so the movable assembly's
-torque balance depends on both shaft acceleration and shift motion.
+At the secondary, the helix torque depends on the angular acceleration
+of the movable sheave, which can accelerate both with the shaft and
+relative to it. For the
+positive helix motion ratio used here, slowing the forward-rotating shaft
+increases closing force. Acceleration along the helix can reinforce or
+offset that contribution. With the belt torque shared equally between
+the faces, the quasi-static force from \Cref{sec:secondary_classical_limit}
+is
 
-The quasi-static relation established in
-\Cref{sec:secondary_classical_limit} converts the belt torque and
-torsional spring loading directly into closing force. With the symmetric
-face-torque share used here, this force is
 \begin{equation}
  F_{\mathrm{helix},x_s}^{\mathrm{QS}}
  =\frac{d\theta_s}{dx_s}
@@ -11619,7 +11820,10 @@ face-torque share used here, this force is
        +k_{s,\theta}(\theta_{s,\mathrm{pre}}-\theta_s)\right].
  \label{eq:results_secondary_qs_torque_recalled}
 \end{equation}
-The full relation from \Cref{eq:secondary_helix_closing_force} is
+
+Accounting for the torque required to accelerate the movable assembly in
+\Cref{eq:secondary_helix_closing_force} gives
+
 \begin{equation}
 \begin{aligned}
  F_{\mathrm{helix},x_s}
@@ -11631,52 +11835,39 @@ The full relation from \Cref{eq:secondary_helix_closing_force} is
 \end{aligned}
  \label{eq:results_secondary_dynamic_decomposition}
 \end{equation}
-The \(\ddot\theta_s\) contribution comes from shifting along the helix.
-For a straight helix, \(\ddot\theta_s=(d\theta_s/dx_s)\ddot x_s\), giving
-a force correction \(-I_{s,M}(d\theta_s/dx_s)^2\ddot x_s\) that opposes
-axial acceleration. Expressed in the shared shift coordinate, it
-adds \(I_{s,M}(d\theta_s/ds)^2\) to the coefficient multiplying
-\(\ddot s\), just as the pivot inertia does for the primary.
 
-The \(\dot\omega_s\) contribution comes from accelerating the movable
-assembly with the shaft, even when its axial position is fixed. For the
-positive motion ratio used here, slowing the forward-rotating shaft
-increases the helix closing force, while speeding it up reduces that force.
-The shaft and shift contributions can reinforce or partly cancel,
-depending on the signs of the two accelerations.
+For the straight helix, \(\ddot\theta_s=(d\theta_s/dx_s)\ddot x_s\).
+The relative-rotation term in \Cref{eq:results_secondary_dynamic_decomposition}
+therefore opposes axial acceleration, adding \(I_{s,M}(d\theta_s/ds)^2\)
+to the coefficient of \(\ddot s\) in the coupled shift balance. The shaft
+term can change the closing force even at fixed sheave position.
 
-The quasi-static comparison omits the entire correction in
-\Cref{eq:results_secondary_dynamic_decomposition}. In the separately
-integrated reduced model, the movable rotational inertia is assigned to the
-fixed secondary shaft, retaining the same total inertia for rigid shaft
-rotation. Axial sheave motion, translating mass, geometry and springs
-remain. Both models retain the full primary dynamics and the same bilateral
-helix slot. The reduction and exact study inputs are given in
-\Cref{app:results_quasistatic_actuators,app:study_secondary_dynamics}.
+In the quasi-static model, assigning the movable assembly's rotational
+inertia to the fixed secondary shaft preserves its inertia in rigid
+shaft rotation while removing the coupling to axial motion. The sheave's
+translating mass, both springs, the bilateral helix slot and the dynamic
+primary are common to the two models
+(\Cref{app:results_quasistatic_actuators,app:study_secondary_dynamics}).
 
 \subsubsection{Engagement and subsequent shifting}
 \label{sec:results_secondary_hybrid_response}
 
-The reference level-ground acceleration used for the primary provides the
-same contrast between engagement and the later shift. Immediately after
-first belt contact, the quasi-static helix force evaluated at the full
-model's state is \SI{2206}{N}. Rapid relative sheave acceleration reduces
-this by \SI{989}{N}, while shaft acceleration subtracts a further
-\SI{6.67}{N}. The resulting helix force is \SI{1210}{N}, a reduction of
-\num{45.1}\%, as shown in \Cref{fig:results_secondary_launch}(a).
-Most of the reduction comes from torque needed to accelerate the movable
-sheave's rotation relative to the shaft. That torque is unavailable to the
-helix reaction, leaving less force to close the sheave.
-This is the finite force in the outgoing engaged motion, not the capture
-impulse.
+Immediately after first belt contact, the helix force falls from the
+quasi-static \SI{2206}{N} to \SI{1210}{N} at the same state, a reduction
+of \num{45.1}\% (\Cref{fig:results_secondary_launch}(a)). Almost all of
+this difference comes from accelerating the movable sheave relative to
+the shaft. The torque required for that motion reduces the closing force
+by \SI{989}{N}, while shaft acceleration accounts for only \SI{6.67}{N}
+of the reduction. These forces describe the outgoing engaged motion.
 
-The later motion produces much smaller corrections. Between \SI{0.1}{s}
-and \SI{10}{s}, their largest sampled magnitude is \SI{25.4}{N}, and the
-largest fraction of the simultaneous quasi-static helix force is
-\num{0.751}\%. Panel~(b) shows that shaft acceleration supplies almost all
-of this later correction. The force remains close to its quasi-static
-value over this part of the drive, despite the substantial effect at
-engagement.
+The helix supplies \SI{4.89}{kg} of the \SI{6.83}{kg} coefficient of shift
+acceleration at first contact and accounts for \num{71.5}\% to
+\num{81.7}\% of that coefficient over the sampled engaged geometry.
+Yet once the sheave accelerates more gently along the helix, shaft
+acceleration accounts for almost all of the correction in panel~(b).
+From \SI{0.1}{s} to \SI{10}{s}, the largest sampled correction is
+\SI{25.4}{N} in magnitude, and its largest fraction of the simultaneous
+quasi-static helix force is \num{0.751}\%.
 
 \begin{figure}[H]
  \centering
@@ -11692,60 +11883,40 @@ engagement.
  \label{fig:results_secondary_launch}
 \end{figure}
 
-A small force correction during gentle shifting does not imply a small
-inertia contribution. At first engagement, the helix contributes
-\SI{4.89}{kg} of the \SI{6.83}{kg} coefficient multiplying shift
-acceleration in the coupled balance. Its share ranges from
-\num{71.5}\% to \num{81.7}\% over the sampled engaged geometry.
-These are inertias expressed in the shift coordinate, not physical sheave
-masses. The helix supplies the majority of this direct resistance to shift
-acceleration, but the associated force still depends on how rapidly the
-motion accelerates. The launch can therefore have both a large helix
-contribution to shift inertia and a small force correction over most of
-its duration.
-
 \subsubsection{Clamping during load-induced backshift}
 \label{sec:results_secondary_backshift}
 
-A load increase can decelerate the secondary much more strongly than the
-reference drive does. It also drives backshift, bringing both acceleration
-terms into the response. To examine this motion, additional resisting
-torques of \SI{120}{N.m}, \SI{240}{N.m} and \SI{480}{N.m} are applied at
-the secondary shaft from the same state near the middle of engaged travel.
-Each rises smoothly over \SI{10}{ms} and is then held. These are imposed
-load tests; the largest torque is deliberately severe.
+An added resisting torque drives backshift and slows the secondary shaft
+more sharply than in the reference launch. From the same state near
+mid travel, loads of \SI{120}{N.m}, \SI{240}{N.m} and \SI{480}{N.m}
+are applied at the secondary shaft. Each rises over \SI{10}{ms} and is
+then held. The largest load is deliberately severe.
 
-In \Cref{fig:results_secondary_backshift}(a), the peak force correction
-increases from \SI{32.6}{N} to \SI{75.5}{N} and \SI{160.6}{N}.
-At these respective peaks, the corrections are \num{1.50}\%,
-\num{3.50}\% and \num{7.57}\% of the simultaneous quasi-static helix
-force. The largest peak occurs while the mechanism is backshifting through
-\num{45.3}\%
-of engaged travel, and its correction remains above \SI{113}{N}
-throughout the plotted interval after the ramp. This is a sustained
-mid-shift contribution, rather than another engagement force.
+As the imposed torque increases, the peak correction grows from
+\SI{32.6}{N} to \SI{75.5}{N} and \SI{160.6}{N}
+(\Cref{fig:results_secondary_backshift}(a)). At these respective peaks
+the extra closing force is \num{1.50}\%, \num{3.50}\% and
+\num{7.57}\% of the simultaneous quasi-static helix force. Under the
+largest load, the peak occurs as the mechanism backshifts through
+\num{45.3}\% of engaged travel, and the correction stays above
+\SI{113}{N} for the plotted interval after the ramp.
 
-Shaft deceleration accounts for almost all of the largest peak:
-its contribution is \(+\SI{161.2}{N}\), while relative sheave acceleration
-contributes \(\SI{-0.54}{N}\). The full helix force is then
-\SI{2282}{N}, compared with the \SI{2121}{N} quasi-static force at that
-state. The extra closing action follows from the torque needed to decelerate
-the movable assembly; it does not require slip, a stop impact or a reversal
-of helix reaction.
+In that largest-load case, decelerating the shaft makes the helix carry
+more torque. At the peak this adds \SI{161.2}{N} to the closing force.
+Relative sheave acceleration contributes only \SI{-0.54}{N}, in the
+opposite direction. The helix then delivers \SI{2282}{N}, compared with
+the same-state quasi-static value of \SI{2121}{N}. Both contacts stick
+throughout this backshift, so the change in helix force develops during
+continuous torque transmission.
 
-Because the mechanism is already shifting when the load is applied, the
-motion comparison uses the same baseline subtraction as on the primary to
-isolate the load-induced response from the motion already underway. Each
-model is continued without the added torque, and that continuation is
-subtracted from its loaded motion. Panel~(b) shows the difference between
-these load-induced shift responses. The full model backshifts further in
-all three cases. At \SI{100}{ms} after load onset, the largest load has
-produced \SI{8.14}{mm} of backshift relative to the unforced motion in
-the full model and \SI{7.96}{mm} in the quasi-static model. Their
-\SI{0.176}{mm} separation is small beside the total response, but shows
-the effect of retaining the secondary dynamics on the motion. The force
-and motion differences persist under tighter integration
-(\Cref{app:study_secondary_dynamics}).
+The full model backshifts farther under all three loads
+(\Cref{fig:results_secondary_backshift}(b)). At \SI{100}{ms} after the
+largest load begins, the additional backshift relative to each model's
+unforced continuation is \SI{8.14}{mm} in the full model and
+\SI{7.96}{mm} in the quasi-static model. Thus the peak force correction
+of \SI{160.6}{N} is accompanied by a difference of \SI{0.176}{mm} in
+backshift at the end of this interval. Both differences persist under
+tighter integration (\Cref{app:study_secondary_dynamics}).
 
 \begin{figure}[H]
  \centering
@@ -11765,22 +11936,19 @@ and motion differences persist under tighter integration
 \label{sec:results_secondary_dynamic_terms}
 \label{sec:results_secondary_continuous}
 
-The reference Baja secondary is relatively small compared with some
-commercial rubber-belt CVT assemblies. A larger movable inertia offers
-another way to increase the dynamic contribution without requiring the
-same severe applied load. The helix geometry matters too: it determines
-both the relative rotation caused by axial travel and the conversion of
-reaction torque into closing force.
+The shaft-acceleration term in \Cref{eq:results_secondary_dynamic_decomposition}
+scales with \(I_{s,M}(d\theta_s/dx_s)\). For a straight helix the local
+axial-acceleration term scales with \(I_{s,M}(d\theta_s/dx_s)^2\), since
+the motion ratio also sets the rotation required per unit sheave travel.
 
-\Cref{tab:secondary_hardware_scale} compares the reference with an
+\Cref{tab:secondary_hardware_scale} compares the Baja secondary with an
 engineering estimate based on a Yamaha Sidewinder secondary and a Dalton
-\ang{31} helix. The estimated rotational inertia is \num{5.12} times
-as large, but the smaller motion ratio partly offsets it. The coefficient
-multiplying shaft acceleration grows by \num{2.76}, while that
-multiplying local axial acceleration grows by \num{1.49}. The mass
-distribution and effective helix radius are estimates, not measured
-manufacturer inertia data; their sources and construction are recorded in
-\Cref{app:study_secondary_dynamics}.
+\ang{31} helix. The estimated movable inertia is \num{5.12} times the
+reference value, but the sheave turns through a smaller angle per unit
+travel. The shaft-acceleration coefficient consequently increases by a
+factor of \num{2.76}, and the local axial-acceleration coefficient by
+only \num{1.49}. The mass distribution and effective helix radius used
+in the estimate are given in \Cref{app:study_secondary_dynamics}.
 
 \begin{table}[H]
  \centering\small
@@ -11801,20 +11969,18 @@ manufacturer inertia data; their sources and construction are recorded in
  \label{tab:secondary_hardware_scale}
 \end{table}
 
-The estimated helix geometry and movable inertia are inserted into the
-otherwise reference system. An added resisting secondary-shaft torque of
-\SI{120}{N.m} is applied over \SI{25}{ms}, starting near mid travel.
-This tests the component within the reference vehicle model; it does not
-reconstruct a complete commercial vehicle. The motion comparison again
-subtracts each model's continuation without the added torque, leaving its
-response to the load.
+Substituting the estimated helix geometry and movable inertia into the
+reference CVT retains the same engine and vehicle. Near mid travel, an
+additional \SI{120}{N.m} of resisting torque is applied to the secondary
+over \SI{25}{ms}.
 
-As the load slows the shaft, its acceleration contribution changes sign
-and increases the closing force.
-\Cref{fig:results_secondary_continuous_response}(a) shows that it
-supplies almost all of the correction after the ramp. The correction
-reaches \SI{89.3}{N}, with a largest fraction of \num{7.87}\% of the
-simultaneous quasi-static helix force. The resulting additional closing action is accompanied by more backshift in the full model, shown in panel~(b). Panel~(c) shows the corresponding change in the primary-speed response.
+As the shaft begins to decelerate, its contribution to the helix force
+changes sign. It adds to closing force and accounts for nearly all of the
+correction after the ramp, as \Cref{fig:results_secondary_continuous_response}(a)
+shows. The correction reaches \SI{89.3}{N}. Evaluated relative to the
+quasi-static force at each instant, its largest fraction is
+\num{7.87}\%. Panels~(b,c) follow the resulting changes in backshift and
+primary speed, measured from each model's continuation without the load.
 
 \begin{figure}[H]
  \centering
@@ -11832,53 +11998,162 @@ At the largest shift-response separation, the extra backshift is
 model, a difference of \SI{0.274}{mm}. The primary-speed responses differ
 by up to \SI{40.4}{rpm}. Both differences are resolved under tighter integration and develop during continuous sticking with positive local wrap loading.
 
-The low and high component estimates give peak force corrections of
-\num{3.15}\% and \num{13.6}\% under the same load. Their inertia and
-helix radius vary together, so this range describes the component estimate
-as a whole, rather than an inertia-only change.
+Under the same load, the low and high component estimates give maximum
+force corrections of \num{3.15}\% and \num{13.6}\% of the simultaneous
+quasi-static helix force. The movable inertia and effective helix radius vary together across
+these estimates.
 \Cref{tab:secondary_estimate_range} gives the corresponding inputs and
 motion differences.
 
-The secondary can therefore remain close to its quasi-static force law
-through gentle shifting while departing appreciably from it under a load
-change. Shaft and relative sheave accelerations can reinforce or partly
-cancel in the reaction, while movable inertia and helix geometry set the
-size of both contributions. The resulting closing force also changes the
-motion that produces those accelerations. A static torque-to-clamp
-characteristic alone cannot determine the size of this transient effect:
-the hardware must be considered with the motion it produces. Retaining
-the secondary dynamics allows both the force correction and its effect on
-shift to be established, without assuming that a large inertia share or
-force correction implies an equally large change in the trajectory.
+These comparisons account for the change in sign of the helix correction.
+At engagement much of the applied torque accelerates the sheave along
+the helix, leaving less torque to produce closing force. During loaded
+backshift the decelerating shaft instead adds to the torque carried by
+the helix. Both the movable inertia and the motion ratio determine the
+additional closing force for a given shaft deceleration.
 \FloatBarrier
 
 \subsection{Reduced-Belt Transient Mechanics}
 \label{sec:results_reduced_belt_mechanics}
 
-The preceding comparisons examined how actuator inertia changes the forces
-available to clamp and shift the belt. The belt itself must also accelerate,
-both as its circulation speed changes and as shifting moves it between pulley
-radii. The question here is which transient belt contributions materially
-affect the closed-loop tension balance, what motions bring them into
-prominence, and whether the smaller terms can be omitted without changing the
-predicted response.
+A central question in reducing the mechanics of the belt is whether its inertia must be retained throughout operation. In the analytical shift model of \citet{Sorge2008}, the radial shift speed is much smaller than the circulation speed during ordinary ratio changes. On this basis, the centrifugal contribution is retained in the belt momentum balance, while the smaller inertia contributions are neglected. Sorge estimates that even the centrifugal contribution is small relative to belt tension (Sections~2.1 and~2.3 of that work). The approximation is developed for established shifting; rapid transient subphases connecting different states of motion lie outside the analysis.
 
-The centrifugal-corrected capstan limit of the wrap solution,
-\Cref{eq:gerbert_inertia_corrected_relation}, accounts for the tension needed
-to turn a belt moving steadily at a fixed radius. The full derivation also
-retained the accelerations associated with changing belt speed and radius,
-then carried them through the wrap and straight-span balances into the
-closed-loop tension relation, \Cref{eq:closed_loop_tension_compatibility}.
-These dynamics therefore remain coupled to the pulley loads and motion
-within the reduced belt description.
+The present formulation retains acceleration of the complete circulating belt and the local radial and tangential accelerations associated with changes in belt speed and running radius. This permits the significance of these inertia contributions to be investigated through the calculated forces and motion, including during engagement. The present study thus examines the range of operation over which small-inertia approximations are supported by the reduced transient model, whose contact and deformation description differs from Sorge's.
 
-The closed-loop relation requires the sum of the tensions at the entrance
-and exit of the primary wrap to equal the corresponding sum on the secondary.
-Subtracting the secondary sum from the primary separates the relation into
-a contact-loading contribution and four acceleration contributions.
+The reference case uses the same Baja assembly, tune, full-throttle engine and vehicle boundaries as the preceding actuator studies. The vehicle and belt start at rest, with the primary rotating at \SI{1800}{rpm}. The level-ground launch includes the onset of belt contact, acceleration at low ratio and subsequent free shifting. Road-grade changes during the shift vary the magnitude and rate of loading, while additional tune and reversed-power cases examine the dependence on traction and shift motion. We first assess the overall sensitivity of the drive to belt inertia, then examine the individual mechanisms to identify the motions that make them appreciable. The complete study inputs and numerical settings are given in \Cref{app:study_belt_dynamics}.
 
-Two of these arise from radial belt acceleration. Writing the radius
-derivatives with respect to the shared shift coordinate as
+\subsubsection{Sensitivity to overall belt inertia}
+
+The same belt density determines the mass accelerated by the pulley tractions and the local inertia of material moving through the wraps. Scaling this property reduces both contributions consistently while leaving the geometry, traction laws and actuator properties unchanged. To examine how closely the response approaches a low-inertia description, we compare the reference model with one retaining 3\% of the reference belt density. Keeping a small finite mass preserves the dynamic transport equation in both integrations.
+
+Three full-model drives are paired with independent integrations at this
+reduced density. The first accelerates on level ground for \SI{5}{s}.
+The other two begin with the same launch, then at \SI{1.5}{s} increase
+the road grade to $30^\circ$ or decrease it to $-20^\circ$, respectively,
+over \SI{50}{ms}, holding the new grade for the remainder of the drive.
+These changes introduce a rapid increase or decrease in road resistance
+during the shift. Both members of each pair start before engagement,
+so differences in the initial contact sequence as well as the subsequent
+motion are retained in the comparison.
+
+\begin{table}[H]
+ \centering\small
+ \setlength{\tabcolsep}{4pt}
+ \renewcommand{\arraystretch}{1.15}
+ \begin{tabular}{@{}lrrrr@{}}
+ \toprule
+ Loading programme & \multicolumn{2}{c}{Max. shift difference (\si{mm})}
+                    & Max. speed & Events \\
+ \cmidrule(lr){2-3}
+ & Complete run & After \SI{0.1}{s} & difference (\si{rpm}) & Full / 3\% \\
+ \midrule
+ Level ground & 0.0699 & 0.0353 & 8.33 & 15 / 17 \\
+ Rapid loading & 0.0699 & 0.0454 & 8.33 & 15 / 17 \\
+ Rapid unloading & 0.0699 & 0.0353 & 8.33 & 16 / 18 \\
+ \bottomrule
+ \end{tabular}
+ \caption{Differences between the reference and 3\%-density models at the
+ tighter numerical settings. Speed differences refer to the primary shaft.
+ Maxima are evaluated at common physical times, retaining both sides of
+ contact and support events.}
+ \label{tab:results_belt_density_summary}
+ \label{tab:belt_density_results}
+\end{table}
+
+The established response changes little under this reduction (\Cref{tab:results_belt_density_summary}). Reducing belt density by 97\% changes primary speed by at most \SI{8.33}{rpm} over the complete drives. After \SI{0.1}{s}, the largest shift difference is \SI{0.0454}{mm}, or 0.274\% of the \SI{16.56}{mm} engaged travel. Both the level-ground acceleration and the rapid changes in road resistance are reproduced closely, and the later contact and support events occur in the same order.
+
+\begin{figure}[H]
+ \centering
+ \includegraphics[width=\linewidth]{figures/results/dynamics/belt_density_response.pdf}
+ \caption{Effect of reducing belt density to 3\%. (a) Actual shift motion
+ during early engagement. Zero is the engagement position; negative values
+ place the primary in its disengaged range. (b) Later shift difference,
+ lighter belt minus reference, for the three load programmes. Both event
+ sides are retained and no interpolation crosses a capture.}
+ \label{fig:results_belt_density}
+\end{figure}
+
+The early engagement differs on its own motion scale. In \Cref{fig:results_belt_density}(a), the two traces cross the engagement position at different times and follow different excursions into the disengaged range. Each lighter-belt drive undergoes one additional early contact--seat return, at both numerical settings, giving the two extra events in \Cref{tab:results_belt_density_summary}. The maximum shift separation of \SI{0.0699}{mm} occurs in this early phase. Although this is small compared with full shift travel, it is appreciable relative to the engagement excursion. Panel~(b) contrasts this change in contact sequence with the small shift differences after engagement.
+
+The small differences support a substantial reduction of belt inertia for established motion under the three tested loading programmes, including rapid loading and unloading, consistent with the physical argument of \citet{Sorge2008}. The engagement results identify a more sensitive regime: changing the belt inertia changes the predicted contact sequence. The comparison approaches, but does not solve, the exact zero-mass limit; nor does it distinguish the effects of reducing individual inertia terms. The following force comparisons examine why the sensitivity differs between these regimes.
+
+\subsubsection{Acceleration of the circulating belt}
+
+The complete-belt transport balance gives the force needed to change the
+circulation speed. Using the signed pulley-on-belt tractions, it reads
+\[
+ m_b\dot v_b=\lambda_pN_p+\lambda_sN_s.
+\]
+Thus a massless transport approximation equates the tangential force
+supplied by the driving pulley to that taken out by the driven pulley.
+With finite belt mass, the difference accelerates the belt itself.
+
+\Cref{tab:results_belt_transport_forces} compares the tangential forces
+at four states of the reference launch. During early engagement the
+primary accelerates the initially slow belt while sliding against it;
+the secondary remains sticking. At the last early seat return, the
+net pull on the belt is \SI{95.4}{N}, about one fifth of the primary
+traction. By the later acceleration at low ratio and the two selected
+free-shift states, less than 1\% of the primary pull accelerates the
+belt. The remaining force is transmitted to the secondary. These values
+are taken from the tighter reference integration, with the continuous
+engaged state immediately before the early seat return used for the
+first row.
+
+\begin{table}[H]
+ \centering\small
+ \setlength{\tabcolsep}{5pt}
+ \renewcommand{\arraystretch}{1.15}
+ \begin{tabular}{@{}lrrrrr@{}}
+ \toprule
+ State & Time (\si{s}) & \multicolumn{2}{c}{Pulley-on-belt force (\si{N})}
+       & Net pull & Net / primary \\
+ \cmidrule(lr){3-4}
+ & & Primary & Secondary & (\si{N}) & (\%) \\
+ \midrule
+ Engagement & 0.06601 & 469.2 & $-373.8$ & 95.4 & 20.3 \\
+ Low-ratio acceleration & 0.6602 & 743.7 & $-738.9$ & 4.80 & 0.645 \\
+ Free shift & 1.186 & 559.6 & $-557.0$ & 2.60 & 0.464 \\
+ Free shift & 1.500 & 483.6 & $-481.8$ & 1.78 & 0.368 \\
+ \bottomrule
+ \end{tabular}
+ \caption{Selected states illustrating the complete-belt transport
+ balance. The pulley-on-belt forces are $\lambda_jN_j$; their sum is
+ $m_b\dot v_b$. These are instantaneous
+ continuous-motion forces, not capture impulses or interval maxima.}
+ \label{tab:results_belt_transport_forces}
+\end{table}
+
+During established motion in these selected states, nearly all the primary pull is transferred to the secondary rather than used to accelerate the belt. During the early contact transient the net pull is much larger relative to the transmitted force, making the belt's own acceleration a more consequential part of the force transfer. This provides a physical explanation for the different inertia scales in the launch. The density comparison assesses the combined trajectory effect of global and local inertia; the transport balance quantifies the individual force needed to accelerate the entire belt.
+
+\subsubsection{Centripetal inertia and absolute belt tension}
+
+The force required to turn the circulating belt is distinct from the force required to change its speed. Rearranging the radial balance (\Cref{eq:wrap_normal_gradient}) gives
+\[
+ T_j=\sin\beta\frac{dN_j}{d\theta}+\rho_bA_bv_b^2
+      -\rho_bA_b r_{j,\mathrm{cm}}\ddot r_j.
+\]
+At a fixed running radius, the tension must supply both the inward acceleration of the circulating belt and the force needed to balance the outward sheave reaction. The tension available to support that reaction is therefore $T_j-\rho_bA_bv_b^2$. This is the same physical distinction used by \citet{KimKim1989} in deriving axial forces and by \citet{Sorge2008} in his dynamic tension (Eq.~(12) of that work). It also appears in the steady capstan limit of the present wrap solution (\Cref{eq:gerbert_inertia_corrected_relation}).
+
+In the present coupled formulation, the absolute tension level emerges from the belt and pulley equations. Since the belt has uniform linear density and a single transport speed, $\rho_bA_bv_b^2$ is common to both wraps and spans at each instant. Removing the centripetal term from the radial balance and subtracting that same amount from the entire tension field leaves the tension gradients, span tension differences and local normal loads unchanged. The common contribution thus cancels from the closed-loop compatibility relation (\Cref{eq:closed_loop_tension_compatibility}). With the same admissible engaged solution, the normal loading, traction utilization and accelerations are independent of this common tension offset.
+
+For the reference belt, the offset is \SI{51.6}{N} at the free-shift state at \SI{1.186}{s} in \Cref{tab:results_belt_transport_forces}, where $v_b=\SI{12.57}{m/s}$. Centripetal inertia therefore remains relevant to the recovered belt tension even though it does not independently change the engaged contact forces in this formulation.
+
+The consequences of this tension increase depend on the belt's constitutive description. Sorge's longitudinal elastic law includes a corresponding centrifugal elongation. Here longitudinal inextensibility permits the additional tension without strain, and the prescribed geometry and cross-section prevent feedback through radial penetration or changes in contact extent. The discretized approach of \citet{JulioPlante2011}, extended by \citet{Ballew2015}, resolves longitudinal deformation, local compression and radial motion; inertia and tension can consequently influence local friction and contact through these variables. Absolute tension also enters the admissibility of the assumed taut belt, even though the engaged force equations are invariant to the offset. Local separation and elastic feedback lie outside the prescribed-path formulation.
+
+\subsubsection{Local belt inertia during circulation and shifting}
+\label{sec:results_belt_hierarchy}
+
+The complete-belt balance determines the net tangential pull required for circulation. The local equations additionally determine how the belt accelerations affect the normal-load relationship between the two pulleys. It is this relationship that the further inertia terms modify when the belt speeds up or changes running radius.
+
+At pulley $j$, the radial and tangential accelerations are
+\[
+ a_{r,j}=\ddot r_j-\frac{v_b^2}{r_{j,\mathrm{cm}}},
+ \qquad
+ a_{\theta,j}=\dot v_b+\frac{\dot r_j v_b}{r_{j,\mathrm{cm}}},
+\]
+as obtained in \Cref{eq:wrap_element_acceleration_expansion}. The second tangential term arises because a belt element's radial velocity changes direction while it circulates. The radial acceleration due to shifting has two parts. Writing
+
 \begin{equation}
  r'_j=\frac{dr_{j,\mathrm{cm}}}{ds},
  \qquad
@@ -11890,14 +12165,30 @@ gives
  \ddot r_{j,\mathrm{cm}}=r'_j\ddot s+r''_j\dot s^2.
  \label{eq:results_belt_radial_acceleration_split}
 \end{equation}
-The first term follows changes in shift speed. The second arises because
-the change in radius per unit shift can vary with position, so radial
-acceleration can remain even when the shift speed is constant.
+The first contribution follows changes in shift speed; the second can arise at constant shift speed because the radius change per unit travel varies with position. In the constant-angle reference geometry, $r'_p$ is constant and $r''_p=0$. The secondary displacement, however, is determined by fixed belt length: $x_s'=-\phi_p/\phi_s$ (\Cref{eq:secondary_coordinate_slope}). As the wrap angles vary, so does this slope. From \Cref{eq:secondary_coordinate_curvature}, on the engaged branch,
+\[
+ r''_s=\frac{x_s''}{2\tan\beta}
+       =-\frac{2\pi^2}{\phi_s^3 l\tan^2\beta}.
+\]
+Thus even at constant primary shift speed, the secondary running radius accelerates in the opening direction. The curvature contribution in this geometry arises entirely from the secondary. The additional tangential acceleration during shifting is proportional to $r'_j\dot s v_b$. We assess the four local transient contributions separately from the common centripetal offset.
 
-The analytical wrap solution supplies two dimensionless factors,
-\(\mathcal G_j\) and \(\mathcal H_j\), which weight the normal-load and
-tangential-acceleration contributions, respectively. For nonzero traction
-utilization,
+The local accelerations enter the radial and tangential wrap balances,
+which determine the entrance and exit tensions required by each pulley.
+Both straight spans have the same length and accelerate at the same
+transport rate in this model, so the tension increase along either span
+is identical. It follows that the sum of the entrance and exit tensions
+must match between the two pulley wraps
+(\Cref{eq:straight_span_boundary_tension_sum}). The analytical wrap solution
+expresses each sum as
+\[
+ T_{j,\mathrm{in}}+T_{j,\mathrm{out}}
+ =2\rho_bA_b(v_b^2-r_{j,\mathrm{cm}}\ddot r_j)
+ +\rho_bA_b\mathcal H_j(r_{j,\mathrm{cm}}\dot v_b+\dot r_j v_b)
+ +\mathcal G_jN_j.
+\]
+The dimensionless factors $\mathcal G_j$ and $\mathcal H_j$ weight the
+normal-load and tangential-acceleration contributions. For nonzero
+traction utilization,
 \begin{equation}
 \begin{aligned}
  \mathcal G_j
@@ -11909,13 +12200,15 @@ utilization,
 \end{aligned}
 \label{eq:results_belt_contact_factors}
 \end{equation}
-They depend on the traction utilization \(\lambda_j\), wrap angle
-\(\phi_j\) and groove half-angle \(\beta\). At \(\lambda_j=0\), their
-continuous limits are \(\mathcal G_j=2\sin\beta/\phi_j\) and
-\(\mathcal H_j=0\).
+They depend on the traction utilization $\lambda_j$, wrap angle $\phi_j$
+and groove half-angle $\beta$. At zero utilization their limits are
+$\mathcal G_j=2\sin\beta/\phi_j$ and $\mathcal H_j=0$.
 
-The five contributions are listed in \Cref{tab:results_belt_terms}. Each has
-units of force, with \(\rho_bA_b\) giving the belt mass per unit length.
+Subtracting the secondary tension sum from the primary eliminates the
+common $2\rho_bA_bv_b^2$ term. The remaining contributions are listed in
+\Cref{tab:results_belt_terms}. The first is the difference in tension sum
+arising from normal loading; the other four are the corrections associated
+with the local accelerations just described.
 
 \begin{table}[H]
  \centering\small
@@ -11966,39 +12259,31 @@ units of force, with \(\rho_bA_b\) giving the belt mass per unit length.
  \end{tabular}
  \caption{Signed contributions to the closed-loop tension relation.
  Each contribution is expressed in newtons. Radius derivatives are taken
- with respect to the shared shift coordinate \(s\).}
+ with respect to the shared shift coordinate $s$.}
  \label{tab:results_belt_terms}
 \end{table}
 
-The closed-loop tension relation then becomes
+The matching condition is therefore
 \begin{equation}
  F_N+F_{\dot v_b}+F_{\ddot s}+F_{\dot s^2}+F_{\dot s v_b}=0.
  \label{eq:results_belt_term_balance}
 \end{equation}
-The signs show how the contact-loading difference and the acceleration
-contributions balance. In particular, \(F_N\) is a weighted difference
-involving both pulley loads; its magnitude does not represent either
-pulley's total clamping force.
+Without these local transient contributions, the relationship reduces to $\mathcal G_pN_p=\mathcal G_sN_s$: the two normal loads must generate compatible wrap tension sums for the prevailing traction and geometry. Rearranging \Cref{eq:results_belt_term_balance} gives
+\[
+ \mathcal G_sN_s=\mathcal G_pN_p+
+ F_{\dot v_b}+F_{\ddot s}+F_{\dot s^2}+F_{\dot s v_b}.
+\]
+This form identifies the mechanical effect of each contribution. At a common geometry, traction state and kinematics, an inertia term $F_i$ changes the required secondary normal load by $F_i/\mathcal G_s$ for a given primary load. The actual pulley loads and motion are solved together, so the magnitude of this correction describes the change to the load relationship at that state. The separate integration comparisons establish the effects on motion.
 
-The common centrifugal contribution \(2\rho_bA_bv_b^2\) cancels between
-the two wrap-boundary tension sums, although centrifugal loading remains
-in the local tension and contact equations. In the steady, fixed-radius
-limit, the four acceleration contributions vanish and the relation reduces
-to \(F_N=0\).
+At \SI{1.5}{s}, the weighted normal-load contributions are
+\SI{785.721}{N} and \SI{785.536}{N}; the difference of \SI{0.185}{N}
+is almost entirely balanced by the \SI{-0.186}{N} circulation-acceleration
+correction. Neglecting all four local transient corrections would leave
+a mismatch of only 0.024\% of the secondary weighted load at this state.
+The circulation-acceleration term dominates the inertial adjustment,
+but the adjustment itself is small.
 
-\subsubsection{The balance during engagement and free shifting}
-\label{sec:results_belt_hierarchy}
-
-The reference level-ground acceleration provides both a gentle shift and a
-rapid engagement in the same drive. It uses the reference tune and the
-full-throttle engine and vehicle boundaries of the preceding actuator
-comparisons, starting with the vehicle and belt at rest and the primary at
-\SI{1800}{rpm}. To compare the five contributions over a period of this
-motion, each term's magnitude is integrated over that period and divided by
-the sum of the five magnitude integrals. The resulting shares sum to
-100\%; a pair near 50\% each therefore carries almost the entire balance.
-\Cref{tab:results_belt_hierarchy} gives these shares alongside the largest
-force magnitude reached by each term during the same period.
+\Cref{tab:results_belt_hierarchy} compares these corrections during reference free shifting and early engagement. The peak magnitudes establish the force scale of each mechanism, while the integrated absolute-magnitude shares describe the relative participation of the terms in the load relation. Since their signed sum vanishes, a share near 50\% means that the term nearly balances the others together; it is not a measure of the magnitude of the resulting load correction. The physical mechanisms responsible for these differences are examined below.
 
 \begin{table}[H]
  \centering\small
@@ -12027,37 +12312,40 @@ force magnitude reached by each term during the same period.
  \label{tab:results_belt_hierarchy}
 \end{table}
 
-During free shifting, \(F_N\) and \(F_{\dot v_b}\) supply 49.8\%
-and 49.7\%, respectively. The three contributions associated with the
-changing belt path together supply only 0.56\%. The leading balance is
-consequently \(F_N+F_{\dot v_b}\simeq0\): the difference between
-the weighted contact loads chiefly balances the contribution from
-accelerating belt circulation. The belt is moving between radii, but that
-motion requires comparatively little additional tension adjustment during
-this part of the drive.
+\paragraph{Acceleration of belt circulation.}
+During reference free shifting, the circulation-acceleration correction is larger than the other three local transient contributions, but even its peak is only \SI{0.306}{N}. Together with the small imbalance of pulley tractions in \Cref{tab:results_belt_transport_forces}, this shows that changes in circulation speed require little adjustment to the force transfer and load relationship during this part of the drive. At engagement the local circulation correction reaches \SI{17.8}{N}, when the primary accelerates the initially slow belt. The radial correction is also much larger during this phase, and their interaction is examined next.
 
-Engagement gives a different balance. As the sheaves and belt radii change
-speed sharply, the contribution proportional to \(\ddot s\) supplies
-almost 50\%, compared with 39.3\% from changing belt speed and 10.7\%
-from contact loading. The two remaining terms together supply less than
-0.03\%. The shift-acceleration contribution reaches \SI{22.4}{N} in
-the continuous engaged motion adjoining the captures. Radial acceleration
-is therefore a leading part of the belt's tension balance during
-engagement, even though its contribution is small in the later shift.
-The instantaneous capture impulses are described by the separate momentum
-equations; they are not included in these force comparisons.
-
-\subsubsection{Radial inertia during changes in road load}
+\paragraph{Radial acceleration during engagement and load changes.}
 \label{sec:results_belt_load_rate}
+Radial inertia is especially sensitive to a rapid change in shift speed.
+Its peak during engagement is roughly 1,700 times that during reference
+free shifting (\SI{22.4}{N} compared with \SI{0.0133}{N}). These forces
+arise during continuous motion between contact and seat events, rather
+than from the capture impulses calculated by the separate momentum
+equations.
 
-A rapid change in road load can also change shift speed sharply, without
-requiring a new engagement. To separate the effect of the loading rate from
-its final magnitude, the road-grade input to the vehicle boundary rises
-from level ground to \(18^\circ\) at \SI{1.5}{s}, over \SI{800}{ms},
-\SI{200}{ms} or \SI{50}{ms}. The tune, starting state and final grade are
-the same in all three runs. Both belt contacts remain sticking and the
-sheaves remain free throughout the interval in
-\Cref{fig:results_belt_load_rate}.
+At the last early seat return (\SI{66.01}{ms}), the radial and
+circulation-acceleration corrections reach \SI{22.4}{N} and
+\SI{-17.8}{N}, respectively, at the same state. Their opposing signs
+are important: the weighted primary and secondary loads are
+\SI{469.883}{N} and \SI{474.525}{N}, leaving a net inertial adjustment
+of only \SI{4.64}{N}. With $\mathcal G_s=0.14705$, the individual
+corrections correspond to approximately \SI{152}{N} and \SI{-121}{N}
+in the secondary normal-load relation at fixed primary load and other
+state quantities. Together with the much smaller shift-speed terms,
+they change that relation by \SI{31.6}{N}, about 0.98\% of the solved
+secondary normal load. These are calculated corrections at a single
+full-model state, not normal-load changes measured in separately solved
+reduced models. Thus even during engagement, two appreciable inertia corrections can partly offset one another. This helps explain why the combined load adjustment is smaller than either of these individual contributions. Their independent effects on the engagement trajectory remain unresolved.
+
+A fast change in road load can also accelerate the sheaves without
+requiring a new engagement. We examine whether this can make radial
+inertia appreciable during established operation, as well as how the
+correction depends on the rate of loading. To isolate loading rate, the grade rises from level
+ground to $18^\circ$ at \SI{1.5}{s}, over \SI{800}{ms}, \SI{200}{ms} or
+\SI{50}{ms}, with identical tune, starting state and final load. Both
+contacts remain sticking and the sheaves remain free throughout the
+interval in \Cref{fig:results_belt_load_rate}.
 
 \begin{figure}[H]
  \centering
@@ -12073,45 +12361,28 @@ sheaves remain free throughout the interval in
  \label{fig:results_belt_load_rate}
 \end{figure}
 
-The increased road resistance slows the upshift. Applying it faster makes
-shift speed fall more abruptly, as panel~(b) shows. The contribution
-proportional to \(\ddot s\) consequently becomes larger in panel~(c),
-with a peak force about 14 times larger for the fastest rise than for the
-slowest. Its share over the load rise also grows, from 1.25\% to 10.5\%.
-The larger share therefore accompanies a larger radial-acceleration force,
-although these forces remain much smaller than those during engagement.
+The increased road resistance slows the upshift. Applying it faster makes shift speed fall more abruptly, as panel~(b) shows, and the peak radial correction in panel~(c) grows by a factor of about 14 between the slowest and fastest rises. Panel~(d) shows how radial acceleration increasingly contributes to opposing the circulation-acceleration term, leaving a smaller adjustment to be supplied by the weighted pulley loads. The whole-rise radial shares increase from 1.25\% to 10.5\% across the three rates. Thus faster loading increases the radial inertia correction, and the other terms determine how much of it appears in the required load relationship. The dimensional force history in panel~(c) establishes the scale of this change.
 
-Panel~(d) shows how this force enters the balance during the
-\SI{50}{ms} rise. Each signed term is divided by the sum of all five
-magnitudes at that instant. The shift-acceleration contribution rises to
-about 25\% as the contact-loading contribution falls to about 25\%;
-together they oppose the belt-speed acceleration contribution near
-\(-50\%\). Thus \(F_{\ddot s}\) temporarily supplies an appreciable
-part of the balance previously carried by \(F_N\), while the terms
-proportional to \(\dot s^2\) and \(\dot s v_b\) remain small.
+A separate load increase beginning near 59\% of engaged travel reverses the shift. The radial contribution then reaches \SI{29.2}{mN} (\Cref{fig:results_belt_shift_transient}), with an integrated share of 21.2\% during the rise. The larger share does not indicate a large force: the correction is still nearly three orders of magnitude smaller than that during engagement. Even the examined rapid loading and shift reversal therefore produce small corrections compared with engagement. The load-rate results identify the rapidity of the shift response as the driver of radial inertia and extend the small-inertia finding beyond gentle upshift.
 
-Radial inertia is also appreciable when a load rise reverses the shift.
-A separate load-rise case beginning near 59\% of engaged travel reverses the upshift and gives
-\(F_{\ddot s}\) a 21.2\% share during the rise
-(\Cref{fig:results_belt_shift_transient}).
-
-\subsubsection{The two contributions that depend on shift speed}
+\paragraph{Inertia associated with shift speed.}
 \label{sec:results_belt_velocity_terms}
 
-A sharp change in shift speed need not produce a large shift speed itself.
-This distinction matters because \(F_{\dot s^2}\) follows the square of
-shift speed, whereas \(F_{\dot s v_b}\) follows its product with belt
-speed. The latter also depends on traction through \(\mathcal H_p\) and
-\(\mathcal H_s\). Faster upshift, backshift under reduced clamping and
-reversed power transfer therefore provide further comparisons of these
-terms while the belt radii are moving.
+Rapid shift acceleration need not be accompanied by a large shift speed.
+The two remaining local inertia contributions depend on the speed of
+shifting itself: curvature of the radius--shift relationship gives a
+radial term proportional to $\dot s^2$, while circulation along a changing
+radius gives a tangential term proportional to $\dot s v_b$. The latter
+also depends on traction through $\mathcal H_p$ and $\mathcal H_s$.
+We examine faster upshift, backshift under reduced clamping and reversed
+power transfer to determine whether these combinations become appreciable.
 
-Rapid unloading lowers the grade to \(-20^\circ\) over \SI{50}{ms},
+Rapid unloading lowers the grade to $-20^\circ$ over \SI{50}{ms},
 allowing the upshift to accelerate. The altered-tune comparison reduces
 the primary flyweight mass and all its moments to 40\% of their reference
 values, and both secondary spring stiffnesses to 20\%. A rise to
-\(30^\circ\) over \SI{100}{ms} then reverses its shift under the reduced
-clamping. Mild and strong downhill cases lower the grade to \(-20^\circ\)
+$30^\circ$ over \SI{100}{ms} then reverses its shift under the reduced
+clamping. Mild and strong downhill cases lower the grade to $-20^\circ$
 while blending the primary boundary torque to \SI{-5}{N.m} and
 \SI{-12}{N.m}, respectively, over \SI{200}{ms}. The friction coefficients
 are unchanged.
@@ -12125,7 +12396,7 @@ subsequent moving intervals in which power transfer has reversed.
  \toprule
  & Shift-speed range & \multicolumn{2}{c}{Share (\%)} \\
  \cmidrule(l){3-4}
- Interval & (\si{mm/s}) & \(F_{\dot s^2}\) & \(F_{\dot s v_b}\) \\
+ Interval & (\si{mm/s}) & $F_{\dot s^2}$ & $F_{\dot s v_b}$ \\
  \midrule
  Rapid unloading & $8.09$ to $14.54$ & 0.0578 & 0.0996 \\
  Combined altered tune & $-6.44$ to $3.81$ & 0.0116 & 0.0764 \\
@@ -12144,91 +12415,74 @@ subsequent moving intervals in which power transfer has reversed.
  \label{tab:results_belt_moving_terms}
 \end{table}
 
-The two interval shares remain below 0.49\% and 0.18\%, respectively,
-despite the nonzero shift speeds and the changes in traction.
-Their small contributions have different causes. For \(F_{\dot s^2}\),
+Across these moving intervals the two terms remain small even in
+comparison with the other local inertia corrections: their integrated
+shares are below 0.49\% and 0.18\%, respectively. Brief larger
+instantaneous shares can occur when the whole balance is small.
+The small corrections persist across the examined faster shifts, reduced-clamping tune and reversed-power intervals for two distinct physical reasons. For $F_{\dot s^2}$,
 the radius--shift geometry multiplies the square of the actual shift speed.
 At the largest speed in the table, \SI{19.37}{mm/s} during the strong
-torque ramp, the coefficient multiplying \(\dot s^2\) is
+torque ramp, the coefficient multiplying $\dot s^2$ is
 \SI{-2.55}{kg/m}.
-The resulting force is only \SI{-0.957}{mN}. Thus the attained shift
-speeds produce little curvature-related radial force, even though rapid
-changes in those speeds can make \(F_{\ddot s}\) appreciable.
+The resulting force is only \SI{-0.957}{mN}. The attained shift speeds
+produce little curvature-related radial force, even though rapid changes
+in those speeds can produce a larger shift-acceleration correction.
 
-The moving-radius term has a further cancellation between the two wraps.
-The primary radius increases with \(s\), while the secondary radius
+The moving-radius contribution has a further cancellation between the two
+wraps. The primary radius increases with $s$, while the secondary radius
 decreases. When the two traction utilizations have opposite signs,
-\(\mathcal H_p\) and \(\mathcal H_s\) also have opposite signs, so
-\(\mathcal H_pr'_p\) and \(\mathcal H_sr'_s\) have the same sign.
-Their difference in \(F_{\dot s v_b}\) can therefore be much smaller
-than either part. This occurs in the moving comparisons: at the largest
-moving-radius force during rapid unloading, the signed primary and
-secondary contributions are \SI{-114.867}{mN} and \SI{113.931}{mN}
-at the same instant, leaving only \SI{-0.936}{mN} in the loop relation.
-The small net force reflects the close cancellation of the two wrap
-contributions while the belt circulates and shifts.
+$\mathcal H_p$ and $\mathcal H_s$ also have opposite signs, so the products
+$\mathcal H_pr'_p$ and $\mathcal H_sr'_s$ have the same sign. The effects of
+circulation during radial migration then enter the loop comparison with
+opposing signs. At the largest moving-radius force during rapid unloading,
+the signed primary and secondary parts are \SI{-114.867}{mN} and
+\SI{113.931}{mN} at the same instant, leaving only \SI{-0.936}{mN}.
+Neither wrap's contribution is identically zero; the corresponding
+changes in its tension sum are nearly equal. This cancellation can weaken
+as the geometry or traction balance changes. The supporting contact-demand
+comparison in \Cref{app:study_belt_dynamics} also shows that large
+coefficients need not produce large corrections: the product of belt and
+shift speed is small during early engagement, and vanishes when a seat
+holds the shift.
 
-Both mechanisms depend on the state of the drive: higher shift speeds
-enlarge the curvature force, and changes in traction or geometry can weaken
-the wrap cancellation. The interval shares also allow brief larger
-instantaneous percentages when the rest of the balance becomes small.
+To test whether these small corrections can be neglected in the motion,
+seven full-model cases were paired with independent integrations removing
+both shift-speed inertia terms from both local wrap equations. Belt mass,
+shift kinematics, the acceleration-dependent terms and the contact and
+reset laws remain unchanged. At the tighter numerical settings the largest
+shift-position difference is less than \SI{0.017}{\micro\metre}, smaller
+in every pair than the change caused by tightening the numerical settings.
+All seven pairs preserve the same ordered contact and support changes.
+\Cref{tab:belt_omission_results} gives the complete comparisons. These tests
+support the joint omission of the two shift-speed inertia terms for the
+motions examined. In particular, the small change in motion confirms
+that the near cancellation of the two moving-radius contributions is
+not merely hiding a large trajectory effect of removing both local
+shift-speed terms.
 
-Because the small net moving-radius force combines larger local
-contributions, omitting the two terms from the wrap equations requires a
-separate check of the resulting motion. Seven full-model cases were paired
-with independent integrations omitting both terms. At the tighter numerical
-settings, the largest shift-position difference is less than
-\SI{0.017}{\micro\metre}; in every pair it is smaller than the change
-caused by tightening the numerical settings. All seven pairs preserve the
-same ordered contact and support changes. The complete comparisons are
-reported in \Cref{tab:belt_omission_results}.
+\subsubsection{Interpretation of the retained belt dynamics}
 
-These omission results concern two specific shift-speed terms; reducing the
-belt inertia more broadly is not equivalent to suppressing one equation term.
-In the archived transport comparisons, scaling only the complete-belt
-transport term while leaving the local wrap inertia unchanged causes the
-implemented contact search to fail during the common early engagement.
-Reducing belt density consistently across the corresponding global and local
-inertia terms instead allows those continuations to complete, although the
-finite-density runs modify the early engagement sequence. This comparison
-establishes a difference between these reductions, not the exact massless-belt
-limit. The archived comparisons are documented in
-\Cref{app:study_belt_dynamics}.
+The results support the physical basis of the small-inertia reduction used by \citet{Sorge2008} during established shifting. A consistent 97\% reduction in belt density produces at most \SI{0.0454}{mm} of shift difference after \SI{0.1}{s} across the three compared drives. The force comparisons are consistent with this insensitivity: nearly all the primary traction is transmitted to the secondary at the selected established-motion states, and the local inertia corrections to the load relationship remain small, even during the examined rapid load changes. The two shift-speed-dependent contributions can also be omitted together without a resolved trajectory difference in the seven tested cases. The centrifugal correction has a distinct role: in the present formulation it remains necessary for absolute tension recovery while cancelling from the engaged load and acceleration equations.
 
-Taken together, the belt studies separate the roles of the retained transient
-terms. Changing circulation speed supplies the principal inertial adjustment
-during gentle free shift, while rapid changes in shift speed can make radial
-acceleration an appreciable part of the closed-loop balance. This motion
-dependence places a useful boundary on the simplification adopted by
-\citet{Sorge2008}, whose one-dimensional shift formulation treats inertia
-forces associated with shifting motion as negligible relative to the other
-belt forces. The two reduced descriptions are not identical, but in the
-present formulation the analogous shift-related contributions are not
-uniformly negligible: the radial contribution associated with shift
-acceleration becomes appreciable during engagement and rapid load-induced
-changes in shift speed. By contrast, the curvature and moving-radius
-contributions remain small over the motions examined here, and independently
-omitting them together changes the calculated shift histories by less than
-numerical refinement while preserving the ordered contact and support changes.
-The transport comparison adds a separate point: changing one occurrence of
-belt inertia is not equivalent to reducing the common belt density throughout
-the coupled belt description.
+Engagement extends the investigation to a different mechanical regime. The net force required to accelerate the belt and the local circulation and radial corrections are appreciably larger than in established motion. The density reduction changes the early contact sequence, although the larger local terms partly oppose one another and their separate trajectory effects remain unresolved. The results therefore support the applicability of reduced inertia descriptions in established operation and identify engagement as a particularly sensitive regime in which their validity deserves closer examination.
+
+This distinction complements the actuator results: primary dynamics also become more consequential around engagement, whereas secondary helix inertia can produce resolved motion differences during established loaded transients. The present belt description does not resolve the elastic deformation, material damping or local separation of a rubber belt. Taken together, the studies motivate more detailed contact and compliance modelling of engagement and time-resolved measurements of belt, sheave and shaft motion to determine which of the predicted early contact events occur in the physical system.
+
 \FloatBarrier
 
 \section{Coupled Operation and Tuning on a Common Off-Road Course}
 \label{sec:results_coupled_regimes}
 
-The preceding studies examined the formulation in controlled pieces: whether
-its coupled balances remain mechanically and numerically consistent, how its
-transient response compares with an independent model, and when the retained
-actuator and belt dynamics alter the predicted motion. Those questions are
-necessary, but they stop short of the problem that motivated the complete CVT
-formulation. If the engine and vehicle supply the loading at the two shafts, can
-the same internal mechanics carry the transmission through the changing
-conditions of a drive, and can the resulting behaviour be followed back to the
-hardware that produced it?
+The preceding studies established the numerical consistency of the
+formulation, compared its response with an independent model and
+examined the effects of individual dynamic contributions. The common
+course now brings these mechanics together under engine and vehicle
+loads that change throughout a continuous drive. It tests how different
+hardware configurations engage, shift and transmit power across those
+conditions, and connects their vehicle responses to the clamping,
+traction, support and actuator forces responsible.
 
-To answer that question, each configuration begins from the same initial
+For this coupled comparison, each configuration begins from the same initial
 state and uses the same engine and vehicle boundary laws over the same
 continuous road. The drive is not divided into independent launch, hill, and
 backshift tests: the state produced by one road feature is carried directly
@@ -12264,9 +12518,9 @@ a different feature. The complete course is shown in
   \label{fig:results_course_overview}
 \end{figure}
 
-Each part of the road is included to ask a different mechanical question. The
-opening flat gives the CVT room to engage and move through its ratio range
-before a large road load is introduced. The \(38^\circ\) climb then places a
+Each part of the road exercises a different aspect of the coupled
+response. The opening flat lets the CVT engage and move through its
+ratio range before a large road load is introduced. The \(38^\circ\) climb then places a
 much larger demand on the drivetrain, allowing limitations in available ratio
 or belt traction to appear if the hardware drives the transmission toward
 them. After a level recovery, the six-cycle region applies repeated changes in
@@ -12331,27 +12585,20 @@ changed consistently.
   \end{tabular}
 \end{table}
 
-The cases span several ways of changing the forces and motion inside a
-mechanically actuated CVT. W85 changes the flyweight mass properties that
-produce the primary centrifugal action. P300 changes the primary spring rate
-while matching its force to R00 at the low-ratio engagement geometry, allowing
-the spring characteristic to be changed without simply beginning from a
-larger or smaller opposing force. RC10, R26B7, and RC40L alter different
-portions of the physical ramp followed by the roller, so the effect of changing
-that contact geometry can be examined without replacing the flyweight
-mechanism itself. H28 makes the corresponding comparison on the secondary by
-changing the helix geometry that couples reacted torque to axial motion.
+The variants change different parts of this coupled mechanism. W85 and
+P300 alter the primary centrifugal and spring characteristics. RC10,
+R26B7 and RC40L change different regions of the primary roller ramp;
+H28 changes the secondary helix that converts torque reaction into
+axial closing. Their responses let us distinguish an altered operating
+speed from a change in the shape or timing of the shift.
 
-U55, D01, and D02 extend the comparison farther from the nominal hardware. U55 continues the flyweight-mass change to a more severe value. D01 combines changes in both primary and secondary actuation, whereas D02 combines changes in primary flyweight tip mass and installed spring compression. They are
-included to expose whether the more demanding parts of the road bring out
-limitations that are not apparent near the reference configuration. D02\_M and
-D02\_P then separate two of the primary-side changes contained in D02 by
-restoring, one at a time, the nominal flyweight mass and the nominal primary
-spring preload. D02\_M170 extends the mass correction to test how stronger
-primary closing affects both clamping and backshift. Together, the set
-provides several distinct mechanical routes
-away from the reference before any of their course responses are interpreted.
-
+U55, D01 and D02 move farther from the reference hardware so that
+the more demanding road features can expose limits not reached near
+the nominal configuration. The remaining D02 variants restore or
+strengthen selected primary components; their purpose becomes clearer
+after the unmodified D02 failure has been examined. The table defines
+all changes in advance, but the corresponding mechanical explanations
+are introduced where the cases become relevant.
 
 \subsection{Launch and the Shape of the Shift Curve}
 \label{sec:results_launch_upshift}
@@ -12480,16 +12727,15 @@ is reached. The finite run does not prove that U55 could never move farther,
 but it shows that its incomplete shift on the common course is not simply
 caused by the \(38^\circ\) hill arriving a few metres too soon.
 
-The opening-flat cases therefore make several familiar tuning ideas more
-precise. A lighter flyweight can make much of the same shift progression occur
-at a higher primary speed. A stiffer primary spring can leave the beginning of
-that progression nearly unchanged while increasingly slowing the later ratio
-motion, allowing engine speed to rise relative to the secondary. Changing the
-ramp can alter the same balance nonlinearly and only over the portions of
-travel where the new geometry is encountered. Those different states are then
-carried directly into the first severe climb, where the question changes from
-how the hardware shapes the upshift to what limits the transmission when the
-road demands a large backshift.
+The opening-flat cases show how the primary actuator can alter both the
+progression of the shift and the range of ratios attained under load.
+Flyweight mass changes the working speed, while spring stiffness and ramp
+geometry provide different means of shaping how that speed varies through
+the shift. The U55 comparison further shows that the available geometric
+travel need not be fully used: the coupled system can approach an operating
+balance before reaching the upper stop. These different operating conditions
+are carried directly into the first severe climb, where the hardware must
+provide both sufficient backshift and sufficient belt traction.
 
 \subsection{A Severe Climb Separates Poor Shifting from Loss of Traction}
 \label{sec:results_backshift}
@@ -12675,10 +12921,13 @@ support at that state, but does not itself supply more power to the wheels.
 The hill has separated an unfavourable ratio and engine speed with unused
 backshift travel from a loss of belt traction after full backshift. Following
 the latter failure through the primary force balance identifies two ways to
-restore enough clamping, with different remaining traction reserves. The
-stronger mass correction shows why that improvement cannot be judged from
-clamping alone: the same closing action also changes backshift, engine speed,
-and climbing speed.
+restore enough clamping, with different remaining traction reserves.
+Increasing the flyweight mass beyond that needed to restore traction produces
+a different limitation: the stronger primary closing action sustains grip
+but opposes the backshift needed to maintain engine power. The primary
+actuator therefore participates in both maintaining traction and establishing
+a useful operating ratio, with changes that favour one requirement
+potentially acting against the other.
 
 \FloatBarrier
 
@@ -12750,14 +12999,17 @@ excursions distinguish the repeated response from the underlying upshift:
 the primary continues to reopen appreciably even as its mean position moves
 closer to the high-ratio limit.
 
-Both belt contacts stick throughout this region in all four cases, so the
-contrast is not caused by a loss of traction. Nor does the disappearing
-shift oscillation in R00 and P300, by itself, establish damping: the reaction
-and release history show how their motion gives way to sustained support.
-Following the load carried by the stop makes that distinction visible even
-when position alone becomes unchanging. The longer climb that follows asks
-a different question: where the coupled transmission and engine operate
-when the increased load is sustained rather than repeatedly reversed.
+Both belt contacts stick throughout this region in all four cases. The
+different shift responses instead follow from how the actuator and belt
+forces load the primary stop. In R00 and P300, successive load cycles
+eventually become insufficient to unload the stop, so the varying forces
+are accommodated by changes in its reaction while the pulley geometry
+remains fixed. RC10 continues to accommodate the changing load through
+appreciable shift motion. The hardware thus influences whether changes in
+external loading produce ratio motion or changes in the internal support
+load. The longer climb that follows reveals where the coupled transmission
+and engine operate when the increased load is sustained rather than
+repeatedly reversed.
 
 \subsection{Operating Conditions on a Sustained Grade}
 \label{sec:results_moderate_hill}
@@ -12868,6 +13120,15 @@ mechanism places the engine, rather than to exhausted belt traction or a
 travel stop. Additional backshift is useful when it preserves engine power;
 beyond that, a lower ratio alone does not make the vehicle climb faster.
 
+D02\_P is particularly instructive when considered alongside its response on
+the severe climb. Restoring the reference spring compression allowed it to
+retain traction and recover the reference climbing speed at the low-ratio
+seat. Under the smaller sustained load considered here, however, the same
+hardware produces an interior ratio that places the engine beyond its most
+useful power range. The effectiveness of a hardware correction therefore
+depends on the operating conditions established across the wider range of
+loading.
+
 \subsection{Reverse Power on the Descent}
 \label{sec:results_descent_reverse_power}
 
@@ -12927,28 +13188,30 @@ same coupled shaft, belt and support mechanics used earlier for forward drive.
 \subsection{What the Common Course Establishes}
 \label{sec:results_course_synthesis}
 
-The common course has shown the CVT responding as one coupled transmission
-between the engine and vehicle. Its motion and the internal
-conditions needed to sustain it have been determined together as the
-loading changes. Successful drive and loss of progress have therefore been
-explained within the same formulation, through the forces carried by the
-hardware and the limits of its contacts and supports.
+The common-course simulations demonstrate how changes to the physical
+actuation mechanisms influence the complete drivetrain response. Flyweight
+mass, spring characteristics and local ramp geometry shape the progression
+of the shift, while the coupled loading determines the operating ratios
+actually attained. These effects extend to the response to changing loads:
+different actuator characteristics can sustain ratio motion or maintain the
+pulley geometry through a travel-stop reaction.
 
-The sheaves that squeeze the belt also set its running radii, so the
-actuation responsible for grip participates in changing or holding the
-ratio. While both contacts stick, that ratio links engine and vehicle
-speeds. The resulting shaft speeds and transmitted torque influence primary
-centrifugal and secondary helix action, while sheave motion changes spring
-loading and actuator geometry. A hardware change therefore alters the
-forces and the operating conditions under which those forces are produced.
+The climbing investigations expose the competing requirements placed on the
+same hardware. Increasing primary closing action can restore sufficient belt
+traction, but can also oppose backshift and reduce the power available from
+the engine. Hardware configurations providing nearly identical climbing
+performance can retain substantially different traction reserves, and a
+correction that succeeds under one load can produce an unfavourable operating
+condition under another. The suitability of a configuration therefore depends
+on the operating conditions it establishes across the intended range of
+loading.
 
-A tune must consequently be judged by the loaded drive it produces.
-Enough traction and a ratio that makes useful engine power available have
-to be achieved by the same hardware as it responds to changing loads.
-Within the adopted component and boundary laws, the formulation makes that
-connection traceable. A vehicle response can be followed back to the forces
-and constraints that produced it, and a proposed hardware change can be
-followed forward through the operating conditions it creates.
+These relationships are obtained while carrying the transmission state
+continuously through engagement, shifting, ratio-limit support and changes
+in traction and power-flow direction. The formulation consequently connects
+the physical design of the CVT to both its internal mechanical loading and
+the resulting vehicle response, allowing the effects of hardware changes to
+be investigated throughout a complete transient.
 
 \chapter{Conclusion and Future Work}
 \label{sec:conclusion_and_future_work}
@@ -12956,135 +13219,136 @@ followed forward through the operating conditions it creates.
 \section{Conclusion}
 \label{sec:conclusion}
 
-This work has developed a first-principles transient formulation in which the mechanically
-actuated rubber V-belt CVT is solved as one dynamic system between its two shaft interfaces.
-The systems attached to those shafts supply torque and equivalent inertia, while the
-transmission determines its own shaft motion, ratio, clamping, belt transport and traction
-state. The same physical formulation remains applicable through primary disengagement and
-engagement, free shifting, operation at the ratio limits, and changes between sticking and
-sliding. It therefore provides both forms of closure identified at the outset of this work:
-the internal CVT response is solved as one coupled system under shaft loading, and the same
-mechanics remain applicable as the active contacts and supports change.
+This work has developed a first-principles transient formulation of a
+mechanically actuated rubber V-belt CVT as one coupled mechanical system.
+The transmission determines its shaft motion, ratio, clamping, belt transport
+and traction state from its internal mechanics and the loading applied at its
+shafts. The same formulation follows the transmission through disengagement,
+engagement, free shifting, operation at the ratio limits, and changes between
+sticking and sliding. These operating regimes arise from the evolving
+mechanical conditions, with contact and support reactions governing the
+admissible motion and impulse--momentum balance determining the velocity
+changes associated with finite-speed activation of constraints. The formulation
+thus provides both the system-level closure and the continuity across operating
+regimes identified as modelling needs at the outset of this work.
 
-That closure depends on carrying the mechanisms that generate and transmit load into the
-same dynamic description. The primary flyweights are treated as a moving inertial subsystem:
-their pivot motion changes the force delivered to the movable sheave, while their changing
-mass distribution also changes the angular momentum carried about the primary shaft. On the
-secondary, the helix-constrained movable assembly contributes to both the axial balance that
-determines clamping and the rotational balance of the secondary shaft. Among the mechanically 
-actuated rubber-belt formulations reviewed here, neither of these inertial couplings was 
-identified: flyweight motion entering both the primary axial and shaft balances, or 
-helix-constrained secondary rotation entering both the axial and shaft balances. The belt 
-then closes the two pulley assemblies through fixed-length
-geometry, independent transport motion, wrap loading and traction-limited contact, while
-contact and support conditions determine which mechanical regime can persist. When a new
-rigid constraint is reached at finite speed, the outgoing motion follows from the retained
-inertia and impulse--momentum balance rather than an imposed velocity reset.
+Central to this formulation is the dynamic treatment of the clamping hardware.
+The primary flyweight mechanism contributes through its pivot acceleration to
+the axial force balance and through its changing mass distribution to the shaft
+angular-momentum balance. On the secondary, the helix-constrained rotation of
+the movable assembly couples its rotational inertia to both clamping and shaft
+motion. Neither of these complete inertial couplings was identified among the
+mechanically actuated rubber-belt formulations reviewed. The belt connects the
+pulley assemblies through fixed-length geometry, independent transport motion,
+closed-loop tension compatibility and traction-limited contact. Together, these
+developments provide a mechanically interpretable description of the complete
+transmission within the adopted component assumptions.
 
-The actuator studies show why retaining these dynamics does not mean that they are equally
-important throughout a drive. On the primary, flyweight dynamics change the approach to
-engagement: the full model reaches first contact at about
-\SI{565}{\milli\metre\per\second}, compared with
-\SI{673}{\milli\metre\per\second} in the quasi-static reduction, and flyweight
-deceleration appreciably changes the initial closing action after contact. During the later
-smooth shift and the tested rapid changes in primary torque, however, the dynamic correction
-becomes very small and the independently integrated full and quasi-static responses remain
-close. The secondary shows the same dependence on the motion, but over a broader range of
-operating conditions. Immediately after engagement, acceleration of the helix-constrained
-movable assembly reduces the helix closing force by about 45\% relative to its quasi-static
-value at the same state; during the later gentle shift the correction is small. Under
-increased resisting shaft load, secondary deceleration instead produces sustained additional
-closing force during continuous freely shifting backshift, reaching 7.6\% of the simultaneous
-quasi-static force in the most severe reference case while both contacts remain sticking.
-A static centrifugal or torque-to-clamp relation can therefore be a good approximation for
-some motions without being interchangeable with the dynamic mechanism. The importance of the
-retained actuator inertia depends on both the hardware and the motion that the coupled system
-actually produces.
+The actuator investigations establish where the retained dynamics become
+consequential. Primary flyweight inertia reduces the closing speed at first
+belt contact from approximately \SI{673}{mm/s} to \SI{565}{mm/s}, while
+subsequent flyweight deceleration increases the net actuator closing force
+immediately after capture from approximately \SI{170}{N} to \SI{245}{N}
+relative to its quasi-static value at the same state. During established
+shifting, the quasi-static primary reproduces the tested responses closely,
+including those under rapid changes in input torque.
 
-The reduced-belt studies lead to a related, more general conclusion: the absolute size of a
-belt-inertia contribution does not by itself determine its importance to the coupled response.
-During gentle shifting, the global transport force is small beside the opposing pulley
-reactions, yet acceleration of belt circulation supplies the principal inertial adjustment
-in the closed-loop tension compatibility because the large weighted contact contributions
-nearly cancel. Rapid changes in shift speed instead make radial belt inertia appreciable,
-including during engagement and abrupt load changes. By contrast, the path-curvature and
-moving-radius contributions remain small over the investigated envelope; omitting them
-together in seven independently integrated comparisons changes the calculated shift histories
-by less than numerical refinement and preserves the ordered contact and support changes.
-The transport comparisons also show why the belt balances cannot necessarily be simplified
-one equation at a time. Reducing only the global transport contribution causes the implemented
-contact search to fail during the common early engagement, whereas reducing belt density
-consistently across the corresponding global and local inertia terms allows those continuations
-to complete. For the present reduced belt, the important distinction is therefore not simply
-which individual forces are small, but which transient contributions materially affect the
-closed-loop response and which can be neglected without changing the tested motion.
+The secondary exhibits a broader transient sensitivity. Acceleration of the
+movable sheave along the helix reduces the helix closing force by approximately
+45\% immediately after engagement. During established backshift under increased
+resisting load, shaft deceleration instead produces sustained additional
+closing force, reaching 7.6\% of the simultaneous quasi-static helix force in
+the most severe reference case. This produces a resolved difference in
+backshift while both belt contacts remain sticking. The secondary inertia
+therefore influences clamping not only during engagement or changes in contact
+state, but also during continuous torque transmission. The dependence of this
+coupling on movable inertia and helix motion ratio further establishes how its
+significance can vary with hardware design.
 
-The numerical investigation supports the internal consistency of the implemented response over
-the tested operating domain. Calculated loads satisfy the applicable force and torque balances
-together with belt tension, local contact loading, traction and unilateral-support conditions
-across disengaged and engaged motion, sticking and sliding, and free and supported shift. In
-the nominal \SI{10}{\second} reference acceleration, changes in retained kinetic and spring
-energy together with modelled sliding and capture losses account for the net shaft work with a
-final remainder of \(4.88\times10^{-7}\) of that work. Refinement of the time integration
-reduces both state and event-time discrepancies while preserving the ordered contact and support
-changes. These checks do not imply that every instantaneous contact solve is unique: targeted
-states admit more than one mechanically admissible sticking root even though the reported
-trajectories did not exhibit a root jump. Mechanical admissibility, energy consistency and
-numerical convergence therefore support the implemented response without supplying a physical
-branch-selection law or experimental validation.
+The belt investigations provide quantitative support for substantial inertia
+reductions during established operation, consistent with the physical basis of
+earlier analytical shift models. Reducing belt density consistently by 97\%
+produces a maximum shift difference of \SI{0.0454}{mm} after the initial
+\SI{0.1}{s} across three drives, including rapid increases and decreases in
+road resistance. The two shift-speed-dependent inertia contributions can also
+be omitted together without a trajectory difference distinguishable from
+numerical refinement in seven tested cases. Centripetal inertia has a distinct
+role: within the present reduced belt formulation, it contributes a common
+offset to the absolute tension field while cancelling from the engaged
+contact-load and acceleration equations for an otherwise admissible solution.
+Engagement exhibits greater sensitivity, with substantially larger circulation
+and radial acceleration corrections and a change in the predicted early
+contact sequence under reduced belt density. Together with the actuator
+results, these findings help establish where simpler mechanical descriptions
+are appropriate and identify engagement as a particularly important regime for
+further investigation.
 
-The independent transient-model comparison places a further boundary on what that internal
-consistency establishes. Under reconstructed feedback, primary-speed RMSE is 4.42\% of the
-mean absolute reference speed, whereas the clamp-force RMSE is 46.66\% of the mean absolute
-reference force. Imposing the published clamp instead raises the primary-speed discrepancy to
-about 78\%. Matching controlled shaft-speed histories is therefore an incomplete test of the
-underlying force--motion relation. The comparison identifies the reduced belt description as
-an important subject for further physical assessment, while differences in initialization and
-other required reconstruction choices prevent the discrepancy from being assigned to any one
-omitted mechanism. Corresponding published internal shift and slip histories are not available
-for direct comparison, and the benchmark remains an independent model comparison rather than
-experimental validation of either formulation.
+The numerical investigation supports the internal consistency of the
+formulation across the tested operating conditions. The calculated response
+satisfies the applicable mechanical balances and contact constraints, accounts
+for energy transfer and losses through continuous motion and constraint
+activation, and exhibits convergence under numerical refinement. In the nominal
+\SI{10}{s} acceleration, the final energy remainder is
+\(4.88\times10^{-7}\) of the net shaft work. The closure investigation
+additionally identifies distinct, mechanically admissible sticking responses
+at identical states and external shaft loads, revealing a nonuniqueness within
+the reduced contact formulation for which a physical branch-selection law
+remains to be determined. The unified mechanical structure provides a basis
+for investigating such properties and incorporating more detailed component
+descriptions while preserving the coupled response of the transmission.
 
-The full engine--CVT--vehicle simulations return to the system-level problem that motivated the
-formulation. Each hardware configuration is subjected to the same engine, vehicle and continuous
-road while carrying the state produced by one part of the drive into the next. The same internal
-mechanics therefore carry the transmission through successive changes in loading and reversed
-power flow without replacing the CVT model between them. More importantly, the resolved
-mechanics distinguish responses that can appear similar in selected speed or shift histories.
-Poor climbing can result from an unfavourable ratio and engine operating condition while traction
-remains available, or from loss of belt traction after the available backshift has been exhausted.
-Nearly stationary sheave motion can be maintained by an internal force balance or by a
-travel-stop reaction. Different hardware configurations can also reach similar vehicle speeds
-while operating at different internal ratios and shaft speeds. The full transient therefore
-supplies mechanical information that a shift curve, shaft-speed trace or vehicle-speed history
-alone cannot provide.
+The independent transient-model benchmark reveals a distinction between
+agreement in motion and agreement in the mechanics producing it. Under
+reconstructed feedback, the primary-speed RMSE is 4.42\% of the mean absolute
+reference speed, while the corresponding clamping-force error is 46.66\% of
+the mean absolute reference force. Imposing the published clamp history instead
+increases the primary-speed discrepancy to approximately 78\%. The relatively
+close controlled motion therefore conceals a substantial difference in the
+force--motion relationship of the two reconstructed models. Differences in
+belt representation, initialization and the required reconstruction choices
+prevent this discrepancy from being attributed to any individual mechanism.
+The comparison identifies internal loading and belt-contact behaviour as
+important targets for further physical assessment.
 
-Taken together, the benchmark and common-course results place a broader limit on what
-trajectory-level validation can establish. The benchmark shows that relatively close controlled
-shaft histories can coexist with a substantially different clamping demand, while the course
-shows that similar speed or shift histories can accompany different internal ratios, traction
-conditions and support states. Agreement in selected external trajectories therefore supports
-the histories that are actually compared, but does not by itself establish that a model has
-reproduced the internal mechanics used to explain them. For a formulation intended to predict
-clamping, traction, support reactions and the effects of hardware changes, experimental assessment
-should therefore include internal mechanical quantities where practicable and test the same model
-across changed loading or hardware conditions rather than relying on one matched trajectory
-alone. Trajectory agreement remains useful evidence for the compared motion; its scope should
-not be extended to internal quantities that were not independently tested.
+The common-course investigations establish a complementary result through the
+response of different physical hardware configurations. Flyweight mass, spring
+characteristics and local ramp geometry shape the shift characteristic and
+influence the ratios attained under load. Similar climbing performance can
+coexist with substantially different traction reserves, while poor climbing can
+arise from an unfavourable ratio and engine operating condition or from a loss
+of belt traction after full backshift. These limitations require different
+mechanical corrections. Strengthening primary closing can restore traction,
+yet the same action can oppose backshift and reduce the power available from
+the engine. A hardware correction that succeeds under one loading condition
+can consequently produce an unfavourable response under another. Resolving
+these interactions throughout a continuous drive allows the suitability of a
+configuration to be examined across its operating range.
 
-These distinctions also change how a hardware modification should be judged. Strengthening
-primary closing can restore traction, but the same change can oppose backshift and move the
-engine to a less useful operating speed. Once sufficient traction is available, additional clamping
-capacity does not by itself provide more wheel power; further backshift is beneficial only while
-the resulting engine condition supports the required drive. The relevant design outcome is
-therefore not maximum clamp, maximum backshift or one preferred trajectory considered
-separately, but the loaded response produced when the same hardware must establish ratio,
-clamping and traction together. Because the surrounding systems enter only through shaft loading, 
-the same internal CVT formulation can be coupled to different engines, vehicles or test arrangements. 
-Within the adopted assumptions, the same calculation can thus
-provide both a full transient response and the internal loading needed to interpret it: a vehicle
-response can be followed back to the forces and constraints that produced it, and a proposed
-hardware change can be followed forward through the operating conditions it creates.
+Taken together, the benchmark and common-course investigations have a broader
+implication for the development and validation of CVT models. Agreement in
+selected shaft or vehicle trajectories does not necessarily establish agreement
+in the internal forces, contact states or mechanical processes responsible for
+those trajectories. This distinction becomes particularly important when a
+model is used to predict the effects of hardware modifications or changes in
+loading: the validity of those predictions depends on whether the underlying
+mechanical relationships have been reproduced. Experimental assessment should
+therefore seek evidence of internal loading and contact behaviour where
+practicable, alongside motion measurements across different hardware and
+loading conditions. Trajectory agreement remains valuable evidence of the
+motion being compared, but its significance for the underlying mechanics must
+be established independently.
+
+The resulting formulation provides a foundation for both understanding CVT
+dynamics and applying that understanding to transmission design. Its retained
+mechanics allow the significance of individual physical effects to be
+investigated, supporting the development of simpler descriptions where justified
+and more detailed descriptions where needed. Its coupled structure allows an
+observed transmission response to be interpreted through the forces and
+constraints responsible for it, and a proposed hardware change to be followed
+through the operating conditions it creates. Within the adopted assumptions,
+and subject to further experimental validation, these capabilities provide a
+basis for developing CVT models that explain transmission behaviour as well as
+predict it.
 
 \section{Future Work}
 \label{sec:future_work}
@@ -17588,38 +17852,9 @@ finite-density model is integrated from the original launch, including
 engagement. Its additional contact--seat return occurs in the early launch
 at both numerical settings; later event order agrees with the reference.
 
-\begin{table}[H]
- \centering\small
- \setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
- \begin{tabular}{@{}lrrrr@{}}
- \toprule
- Comparison & Max. shift & Later shift & Primary speed & Events \\
- & (\si{mm}) & (\si{mm}) & (\si{rpm}) & full / 3\% \\
- \midrule
- Level ground & 0.0699 & 0.0353 & 8.33 & 15 / 17 \\
- Rapid loading & 0.0699 & 0.0454 & 8.33 & 15 / 17 \\
- Rapid unloading & 0.0699 & 0.0353 & 8.33 & 16 / 18 \\
- \bottomrule
- \end{tabular}
- \caption{Effects of reducing density to 3\%. Maxima cover the complete
- run; the later shift column begins at \SI{0.1}{s}. Event counts include
- the brief engagement returns. The full and lighter-belt event counts are
- reported separately.}
- \label{tab:belt_density_results}
-\end{table}
-
-\begin{figure}[H]
- \centering
- \includegraphics[width=\linewidth]{figures/results/dynamics/belt_density_response.pdf}
- \caption{Effect of reducing belt density to 3\%. (a) Actual shift motion
- during early engagement. Zero is the engagement position; negative values
- place the primary in its disengaged range. (b) Later shift difference,
- lighter belt minus reference, for the three load programmes. Both event
- sides are retained and no interpolation crosses a capture. The complete
- engaged travel is \SI{16.56}{mm}. Each lighter-belt run has one additional
- early contact--seat return, while the later event order agrees.}
- \label{fig:results_belt_density}
-\end{figure}
+The quantitative density comparison and the corresponding shift histories
+are presented in \Cref{tab:belt_density_results,fig:results_belt_density}.
+The complete engaged travel is \SI{16.56}{mm}.
 
 The archived 10\% density continuations also complete. The quantitative
 comparisons here use the refined 3\% trajectories and preserve their event
