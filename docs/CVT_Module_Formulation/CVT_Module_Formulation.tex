@@ -12727,15 +12727,15 @@ is reached. The finite run does not prove that U55 could never move farther,
 but it shows that its incomplete shift on the common course is not simply
 caused by the \(38^\circ\) hill arriving a few metres too soon.
 
-The opening-flat cases therefore make several familiar tuning ideas more
-precise. A lighter flyweight can make much of the same shift progression occur
-at a higher primary speed. A stiffer primary spring can leave the beginning of
-that progression nearly unchanged while increasingly slowing the later ratio
-motion, allowing engine speed to rise relative to the secondary. Changing the
-ramp can alter the same balance nonlinearly and only over the portions of
-travel where the new geometry is encountered. Those different states are carried directly into the first severe
-climb. There, the hardware must provide both a useful backshift and
-sufficient belt traction under a much larger road load.
+The opening-flat cases show how the primary actuator can alter both the
+progression of the shift and the range of ratios attained under load.
+Flyweight mass changes the working speed, while spring stiffness and ramp
+geometry provide different means of shaping how that speed varies through
+the shift. The U55 comparison further shows that the available geometric
+travel need not be fully used: the coupled system can approach an operating
+balance before reaching the upper stop. These different operating conditions
+are carried directly into the first severe climb, where the hardware must
+provide both sufficient backshift and sufficient belt traction.
 
 \subsection{A Severe Climb Separates Poor Shifting from Loss of Traction}
 \label{sec:results_backshift}
@@ -12921,10 +12921,13 @@ support at that state, but does not itself supply more power to the wheels.
 The hill has separated an unfavourable ratio and engine speed with unused
 backshift travel from a loss of belt traction after full backshift. Following
 the latter failure through the primary force balance identifies two ways to
-restore enough clamping, with different remaining traction reserves. The
-stronger mass correction shows why that improvement cannot be judged from
-clamping alone: the same closing action also changes backshift, engine speed,
-and climbing speed.
+restore enough clamping, with different remaining traction reserves.
+Increasing the flyweight mass beyond that needed to restore traction produces
+a different limitation: the stronger primary closing action sustains grip
+but opposes the backshift needed to maintain engine power. The primary
+actuator therefore participates in both maintaining traction and establishing
+a useful operating ratio, with changes that favour one requirement
+potentially acting against the other.
 
 \FloatBarrier
 
@@ -12996,12 +12999,15 @@ excursions distinguish the repeated response from the underlying upshift:
 the primary continues to reopen appreciably even as its mean position moves
 closer to the high-ratio limit.
 
-Both belt contacts stick throughout this region in all four cases, so the
-contrast is not caused by a loss of traction. Nor does the disappearing
-shift oscillation in R00 and P300, by itself, establish damping: the reaction
-and release history show how their motion gives way to sustained support.
-Following the load carried by the stop makes that distinction visible even
-when position alone becomes unchanging. The longer climb that follows reveals where the coupled transmission
+Both belt contacts stick throughout this region in all four cases. The
+different shift responses instead follow from how the actuator and belt
+forces load the primary stop. In R00 and P300, successive load cycles
+eventually become insufficient to unload the stop, so the varying forces
+are accommodated by changes in its reaction while the pulley geometry
+remains fixed. RC10 continues to accommodate the changing load through
+appreciable shift motion. The hardware thus influences whether changes in
+external loading produce ratio motion or changes in the internal support
+load. The longer climb that follows reveals where the coupled transmission
 and engine operate when the increased load is sustained rather than
 repeatedly reversed.
 
@@ -13114,6 +13120,15 @@ mechanism places the engine, rather than to exhausted belt traction or a
 travel stop. Additional backshift is useful when it preserves engine power;
 beyond that, a lower ratio alone does not make the vehicle climb faster.
 
+D02\_P is particularly instructive when considered alongside its response on
+the severe climb. Restoring the reference spring compression allowed it to
+retain traction and recover the reference climbing speed at the low-ratio
+seat. Under the smaller sustained load considered here, however, the same
+hardware produces an interior ratio that places the engine beyond its most
+useful power range. The effectiveness of a hardware correction therefore
+depends on the operating conditions established across the wider range of
+loading.
+
 \subsection{Reverse Power on the Descent}
 \label{sec:results_descent_reverse_power}
 
@@ -13173,36 +13188,30 @@ same coupled shaft, belt and support mechanics used earlier for forward drive.
 \subsection{What the Common Course Establishes}
 \label{sec:results_course_synthesis}
 
-The course distinguishes several responses that would be easy to
-misinterpret from speed or shift position alone. On the severe climb,
-D01 retains unused backshift and loses useful engine power while its belt
-contacts stick. D02 instead exhausts its backshift and then loses primary
-traction as the falling shaft speed weakens its clamping. Restoring
-clamping prevents that slip, but increasing primary closing still further
-can oppose backshift and reduce climbing performance. Two successful
-repairs can also climb at nearly the same speed with very different
-traction reserves.
+The common-course simulations demonstrate how changes to the physical
+actuation mechanisms influence the complete drivetrain response. Flyweight
+mass, spring characteristics and local ramp geometry shape the progression
+of the shift, while the coupled loading determines the operating ratios
+actually attained. These effects extend to the response to changing loads:
+different actuator characteristics can sustain ratio motion or maintain the
+pulley geometry through a travel-stop reaction.
 
-Elsewhere, nearly stationary sheaves have two different explanations.
-They may be held at a travel stop, where the changing load is carried
-by a reaction, or settle at an interior balance without stop support.
-Likewise, two tunes can reach similar climbing speeds with different
-ratios and engine speeds when both operate near the engine's
-constant-power region. Reversed power on the descent still passes
-through the same signed belt, shaft and support mechanics, subject
-to the imposed engine boundary.
+The climbing investigations expose the competing requirements placed on the
+same hardware. Increasing primary closing action can restore sufficient belt
+traction, but can also oppose backshift and reduce the power available from
+the engine. Hardware configurations providing nearly identical climbing
+performance can retain substantially different traction reserves, and a
+correction that succeeds under one load can produce an unfavourable operating
+condition under another. The suitability of a configuration therefore depends
+on the operating conditions it establishes across the intended range of
+loading.
 
-These distinctions give the complete simulation its practical value.
-Primary closing action supplies grip but also resists backshift;
-the secondary helix responds to torque while participating in that
-shift; and the ratio determines where the loaded engine operates.
-The same hardware must establish sufficient traction \emph{and}
-a useful operating ratio as conditions change. The computed
-vehicle trajectory is therefore an outcome to explain through
-clamping, support, slip and engine power, not a sufficient
-description of the CVT on its own.
-
-\endgroup
+These relationships are obtained while carrying the transmission state
+continuously through engagement, shifting, ratio-limit support and changes
+in traction and power-flow direction. The formulation consequently connects
+the physical design of the CVT to both its internal mechanical loading and
+the resulting vehicle response, allowing the effects of hardware changes to
+be investigated throughout a complete transient.
 
 \chapter{Conclusion and Future Work}
 \label{sec:conclusion_and_future_work}
